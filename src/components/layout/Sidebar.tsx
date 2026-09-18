@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { MessageSquare, MoreHorizontal, Puzzle, Settings, Waypoints } from 'lucide-react'
+import { LayoutDashboard, MessageSquare, MoreHorizontal, Puzzle, Settings, Waypoints } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,6 +103,12 @@ export function Sidebar({ view, onViewChange }: SidebarProps) {
           label="画板"
           active={view === 'canvas'}
           onClick={() => onViewChange('canvas')}
+        />
+        <RailItem
+          icon={LayoutDashboard}
+          label="看板"
+          active={view === 'board'}
+          onClick={() => onViewChange('board')}
         />
         <RailItem
           icon={Puzzle}

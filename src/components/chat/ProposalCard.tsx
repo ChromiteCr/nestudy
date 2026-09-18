@@ -21,6 +21,7 @@ import { usePlanningStore } from '@/stores/planningStore'
 import { cn } from '@/lib/utils'
 import { ARTIFACT_KIND_LABEL } from '@/lib/artifact-labels'
 import { ProposedEventRow } from './ProposedEventRow'
+import { WidgetProposalCard } from './WidgetProposalCard'
 import {
   APPLICATION_TRACK_LABEL,
   MATERIAL_KIND_LABEL,
@@ -51,6 +52,8 @@ export function ProposalCard({ message }: ProposalCardProps) {
   if (proposal.kind === 'artifact') return <ArtifactProposalCard message={message} proposal={proposal} />
   if (proposal.kind === 'application') return <ApplicationProposalCard message={message} proposal={proposal} />
   if (proposal.kind === 'skill') return <SkillProposalCard message={message} proposal={proposal} />
+  if (proposal.kind === 'widget')
+    return <WidgetProposalCard message={message} proposal={proposal} CardShell={CardShell} />
   return <ProfileProposalCard message={message} proposal={proposal} />
 }
 

@@ -12,12 +12,12 @@ import { useAccountStore } from '@/stores/accountStore'
 import { downloadJson, exportAll, importAll } from '@/lib/db/backup'
 import { ProfileForm } from '@/components/profile/ProfileForm'
 import { AppearancePanel } from './AppearancePanel'
-import { BoardPanel } from './BoardPanel'
+import { RosterPanel } from './RosterPanel'
 import { AccountSection } from './AccountPanel'
 import { PluginManagerPanel } from '@/components/plugins/PluginManagerPanel'
 import { cn } from '@/lib/utils'
 
-export type SettingsCategory = 'model' | 'profile' | 'appearance' | 'plugins' | 'data' | 'board'
+export type SettingsCategory = 'model' | 'profile' | 'appearance' | 'plugins' | 'data' | 'roster'
 
 interface CategoryDef {
   key: SettingsCategory
@@ -28,11 +28,11 @@ interface CategoryDef {
 }
 
 /**
- * 看板加在设置里而不是导航上：它**只有老师看得见**，为一小撮人在所有人的导轨上
+ * 名单加在设置里而不是导航上：它**只有老师看得见**，为一小撮人在所有人的导轨上
  * 加一格是不划算的，而设置页本来就是分类列表，多一个分类没有这个代价。
  *
  * （S16a 之前这里的理由写的是「`Sidebar.tsx` 说四项是上限」。那条上限已经被
- * S16a 推翻——插件栏可以长——但看板留在设置里的判断没变，只是理由换成了
+ * S16a 推翻——插件栏可以长——但名单留在设置里的判断没变，只是理由换成了
  * 上面这条：推翻的是「导轨不能再长」，不是「什么都该往导轨上放」。）
  *
  * 插件管理同理留在设置里：它是**配置插件**的地方，不是插件本身；
@@ -44,7 +44,7 @@ const CATEGORIES: CategoryDef[] = [
   { key: 'appearance', label: '外观', icon: Palette },
   { key: 'plugins', label: '插件', icon: Blocks },
   { key: 'data', label: '数据', icon: Database },
-  { key: 'board', label: '看板', icon: ClipboardList, teacherOnly: true },
+  { key: 'roster', label: '名单', icon: ClipboardList, teacherOnly: true },
 ]
 
 interface SettingsViewProps {
@@ -57,7 +57,7 @@ export function SettingsView({ initialCategory = 'model' }: SettingsViewProps) {
   const isTeacher = useAccountStore((s) => s.me?.role === 'teacher')
   const categories = CATEGORIES.filter((c) => !c.teacherOnly || isTeacher)
   /*
-    退出登录、或者换成学生账号之后，本来停在「看板」上的人要被送回去——
+    退出登录、或者换成学生账号之后，本来停在「名单」上的人要被送回去——
     否则他会停在一个已经取不到数据的分类上，看到的是一句 403 错误，
     像是坏了而不是「你不该看这个」。
   */
@@ -95,7 +95,7 @@ export function SettingsView({ initialCategory = 'model' }: SettingsViewProps) {
           {active === 'appearance' && <AppearancePanel />}
           {active === 'plugins' && <PluginManagerPanel />}
           {active === 'data' && <DataPanel />}
-          {active === 'board' && <BoardPanel />}
+          {active === 'roster' && <RosterPanel />}
         </div>
       </div>
     </main>

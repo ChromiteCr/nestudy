@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --fg: #1c1c1c;
+  --muted: #6b6b6b;
+  --border: #e4e4e4;
+  --card: #f8f8f7;
+  --accent: #2f5bd3;
+  --accent-fg: #fff;
+  --danger: #c62828;
+  /* 沙箱里加载不了应用的网页字体，退到系统里的同类字体：衬线是人写的，等宽是机器的 */
+  --serif: 'Source Serif 4', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.55 var(--serif); overflow: auto; }
+#root { padding: 12px 14px; min-height: 100%; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3, h4 { font-weight: 600; }
+ul, ol { margin: 0; padding-left: 18px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+button, input, select, textarea { font: inherit; font-size: 13px; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; }
+button { padding: 3px 10px; background: var(--card); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+input, select, textarea { padding: 3px 6px; background: var(--bg); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.danger { color: var(--danger); }
+.big { font-size: 28px; line-height: 1.15; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spread { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--card); }
+.tag { font-family: var(--mono); font-size: 11px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+.quote { border-left: 2px solid var(--border); padding-left: 8px; }
+.empty { color: var(--muted); font-size: 13px; }
+[data-annotating] #root * { cursor: crosshair !important; }
+[data-nsp-hover] { outline: 2px solid var(--accent) !important; outline-offset: 1px; }

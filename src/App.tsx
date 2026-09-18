@@ -12,8 +12,10 @@ import { useAccountStore } from '@/stores/accountStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useSkillStore } from '@/stores/skillStore'
 import { usePluginStore } from '@/stores/pluginStore'
+import { useBoardStore } from '@/stores/boardStore'
 import { SkillsView } from '@/components/skills/SkillsView'
 import { PluginView } from '@/components/plugins/PluginView'
+import { BoardView } from '@/components/board/BoardView'
 import type { AppView } from '@/types'
 
 export default function App() {
@@ -33,6 +35,8 @@ export default function App() {
     // 插件偏好要在第一轮 system prompt 之前对齐能力面，理由同上面那条 skill：
     // 晚一步的话，开屏第一句话里 agent 看不见已启用插件注册的工具
     void usePluginStore.getState().load()
+    // 看板要在第一轮对话之前读进来：propose_widget 得拿它校验「要改的是哪个小组件」
+    void useBoardStore.getState().load()
     void useChatStore.getState().init()
     // 规则引擎依赖档案/事项，等 planning 加载完再算提醒
     void usePlanningStore
@@ -49,6 +53,7 @@ export default function App() {
         <Sidebar view={view} onViewChange={setView} />
         {view === 'chat' && <ChatView onOpenSettings={() => setView('settings')} />}
         {view === 'canvas' && <CanvasView />}
+        {view === 'board' && <BoardView onOpenChat={() => setView('chat')} />}
         {view === 'skills' && <SkillsView onOpenChat={() => setView('chat')} />}
         {view === 'settings' && <SettingsView />}
         {view.startsWith('plugin:') && (

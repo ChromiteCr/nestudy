@@ -9,6 +9,7 @@
  * 一个日常动作藏进配置里。
  * - chat：唯一的操作入口（含主动提醒与 skill 会话）
  * - canvas：唯一的数据视图（事项是节点，反思是边）
+ * - board：看板（S16b）。画板看已经发生的，看板看正在发生与将要发生的
  * - skills：技能库（内置 + 自建，含导入导出与授权范围）
  * - settings：配置
  *
@@ -29,7 +30,7 @@
  * （`lib/capabilities/types.ts:19`）：同一个「核心 vs 插件」的区分，
  * 用两种不同的类型形状表达只会让人多记一样东西。
  */
-export type CoreView = 'chat' | 'canvas' | 'skills' | 'settings'
+export type CoreView = 'chat' | 'canvas' | 'board' | 'skills' | 'settings'
 export type AppView = CoreView | `plugin:${string}`
 
 // ---- 学生档案 ----
@@ -830,6 +831,7 @@ export type Proposal =
   | { kind: 'artifact'; artifacts: ProposedArtifact[]; status: ProposalStatus; resultNote?: string }
   | { kind: 'application'; applications: ProposedApplication[]; status: ProposalStatus; resultNote?: string }
   | { kind: 'skill'; skills: ProposedSkill[]; status: ProposalStatus; resultNote?: string }
+  | { kind: 'widget'; widgets: ProposedWidget[]; status: ProposalStatus; resultNote?: string }
   /** @deprecated S7 及以前 */
   | { kind: 'import'; events: ProposedEvent[]; tasks: ProposedTask[]; status: ProposalStatus; resultNote?: string }
   /** @deprecated S7 及以前 */
@@ -951,6 +953,83 @@ export interface PluginPrefs {
   order?: string[]
 }
 
+// ---- 看板（S16b） ----
+
+/** 小组件能读的本地数据。**没有 settings**：API Key 与登录令牌不进看板 */
+export type WidgetSource =
+  | 'profile'
+  | 'events'
+  | 'artifacts'
+  | 'applications'
+  | 'canvas'
+  | 'conversations'
+  | 'skillRuns'
+
+export interface Board {
+  id: string
+  name: string
+  order: number
+  createdAt: number
+}
+
+/** 网格坐标：12 列，行高固定 */
+export interface WidgetLayout {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** 批注：学生点中小组件里的某处，写下想怎么改 */
+export interface WidgetNote {
+  id: string
+  /** 被点中元素的位置描述，给模型定位用 */
+  target: string
+  /** 被点中元素里的文字摘录 */
+  excerpt: string
+  text: string
+  createdAt: number
+}
+
+/**
+ * 暂停原因。imported：从备份导入的代码没经过这台机器上的确认卡；
+ * crashed：上次运行没走到画出第一屏；stalled：看门狗停掉的；navigated：沙箱页被导航走（不该发生）
+ */
+export type WidgetPauseReason = 'user' | 'imported' | 'crashed' | 'stalled' | 'navigated'
+
+export interface BoardWidget {
+  id: string
+  boardId: string
+  title: string
+  /** 模型写的代码，跑在沙箱里的后台线程。存源码不存拼好的页面，沙箱外壳运行时现拼 */
+  code: string
+  sources: WidgetSource[]
+  layout: WidgetLayout
+  /** 代码版本，只在代码变了时 +1；沙箱按它重建，存草稿状态不会让小组件重启 */
+  rev: number
+  /** 小组件自己的草稿状态（打卡、勾选）。不是正式记录，不走确认卡 */
+  state?: unknown
+  paused?: WidgetPauseReason
+  notes?: WidgetNote[]
+  revisions?: { at: number; summary: string }[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ProposedWidget {
+  include: boolean
+  /** 有值就是改这个已有的小组件 */
+  widgetId?: string
+  boardId?: string
+  title: string
+  sources: WidgetSource[]
+  code: string
+  /** 这个小组件做什么，或这次改了什么 */
+  summary: string
+  errors: string[]
+  warnings: string[]
+}
+
 // ---- 数据导出 ----
 
 export interface ExportBundle {
@@ -981,6 +1060,9 @@ export interface ExportBundle {
   applications?: Application[]
   /** v9 起包含：自建 / 导入的 skill */
   userSkills?: UserSkill[]
+  /** v10 起包含：看板与小组件 */
+  boards?: Board[]
+  widgets?: BoardWidget[]
   settings: Omit<Settings, 'modelConfig'> & {
     /** 导出时剥离 apiKey，避免备份文件泄露密钥 */
     modelConfig: Omit<ModelConfig, 'apiKey'>

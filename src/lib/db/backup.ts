@@ -4,7 +4,7 @@ import { getProfile } from './profile'
 import { migrateLegacyTables, type MigratedTables } from './migrate-v6'
 import type { ExportBundle } from '@/types'
 
-const EXPORT_VERSION = 9
+const EXPORT_VERSION = 10
 
 /** 导出全部本地数据为 JSON（剥离 apiKey，避免备份文件泄露密钥） */
 export async function exportAll(): Promise<ExportBundle> {
@@ -20,6 +20,8 @@ export async function exportAll(): Promise<ExportBundle> {
     skillRuns,
     applications,
     userSkills,
+    boards,
+    widgets,
   ] = await Promise.all([
     db.conversations.toArray(),
     db.messages.toArray(),
@@ -32,6 +34,8 @@ export async function exportAll(): Promise<ExportBundle> {
     db.skillRuns.toArray(),
     db.applications.toArray(),
     db.userSkills.toArray(),
+    db.boards.toArray(),
+    db.widgets.toArray(),
   ])
   const { apiKey: _apiKey, ...safeModelConfig } = settings.modelConfig
   return {
@@ -47,6 +51,8 @@ export async function exportAll(): Promise<ExportBundle> {
     skillRuns,
     applications,
     userSkills,
+    boards,
+    widgets,
     settings: { ...settings, modelConfig: safeModelConfig },
   }
 }
@@ -106,6 +112,8 @@ export async function importAll(bundle: ExportBundle): Promise<void> {
       db.skillRuns,
       db.applications,
       db.userSkills,
+      db.boards,
+      db.widgets,
     ],
     async () => {
       await Promise.all([
@@ -134,6 +142,19 @@ export async function importAll(bundle: ExportBundle): Promise<void> {
       if (tables.canvasEdges.length) await db.canvasEdges.bulkAdd(tables.canvasEdges)
       if (bundle.applications?.length) await db.applications.bulkAdd(bundle.applications)
       if (bundle.userSkills?.length) await db.userSkills.bulkAdd(bundle.userSkills)
+      /*
+        看板照主线那条先例：备份里**显式带了**才覆盖，旧备份（v9 及以前）不带就保留本机的。
+        导入的小组件一律先暂停——那段代码没在这台机器上过过确认卡，
+        而「装进来的代码自动就跑」正是插件那条决定要防的事。
+      */
+      if (bundle.boards || bundle.widgets) {
+        await db.boards.clear()
+        await db.widgets.clear()
+        if (bundle.boards?.length) await db.boards.bulkAdd(bundle.boards)
+        if (bundle.widgets?.length) {
+          await db.widgets.bulkAdd(bundle.widgets.map((w) => ({ ...w, paused: 'imported' as const })))
+        }
+      }
       if (bundle.skillRuns?.length) await db.skillRuns.bulkAdd(bundle.skillRuns)
       // v6 备份里没有 skillRuns：把旧的 usedSkillIds 补成运行记录，与 Dexie v7 升级同一口径
       else if (bundle.settings.usedSkillIds?.length) {

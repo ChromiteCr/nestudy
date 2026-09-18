@@ -2,6 +2,8 @@ import Dexie, { type EntityTable } from 'dexie'
 import type {
   Application,
   Artifact,
+  Board,
+  BoardWidget,
   CanvasEdge,
   CanvasNode,
   Conversation,
@@ -40,6 +42,9 @@ export const db = new Dexie('studynest') as Dexie & {
   applications: EntityTable<Application, 'id'>
   /** S10b 起的自建 / 导入 skill */
   userSkills: EntityTable<UserSkill, 'id'>
+  /** S16b 起的看板与小组件 */
+  boards: EntityTable<Board, 'id'>
+  widgets: EntityTable<BoardWidget, 'id'>
 }
 
 db.version(1).stores({
@@ -222,4 +227,21 @@ db.version(9).stores({
   skillRuns: 'id, skillName, conversationId, startedAt',
   applications: 'id, schoolName, track, deadline',
   userSkills: 'id, &name, origin, updatedAt',
+})
+
+/** v10：新增 boards / widgets（S16b 看板）。纯加表 */
+db.version(10).stores({
+  conversations: 'id, updatedAt',
+  messages: 'id, conversationId, createdAt',
+  settings: 'id',
+  profile: 'id',
+  growthEvents: 'id, kind, category, startDate, status, parentId',
+  artifacts: 'id, kind, createdAt',
+  canvasNodes: 'id',
+  canvasEdges: 'id, sourceNodeId, targetNodeId, artifactId',
+  skillRuns: 'id, skillName, conversationId, startedAt',
+  applications: 'id, schoolName, track, deadline',
+  userSkills: 'id, &name, origin, updatedAt',
+  boards: 'id, order',
+  widgets: 'id, boardId',
 })

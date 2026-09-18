@@ -2,10 +2,13 @@ import { addApplication, updateApplication } from '@/lib/db/applications'
 import { addArtifact, appendToArtifact } from '@/lib/db/artifacts'
 import { addCanvasEdge, saveCanvasNode } from '@/lib/db/canvas'
 import { addGrowthEvent, updateGrowthEvent } from '@/lib/db/events'
+import { addWidget, updateWidget } from '@/lib/db/boards'
+import { placeNew } from '@/lib/widgets/layout'
 import { resolveDeadline } from '../application'
 import { newId } from '@/lib/db/repositories'
 import { usePlanningStore } from '@/stores/planningStore'
 import { useSkillStore } from '@/stores/skillStore'
+import { MAX_WIDGETS_PER_BOARD, useBoardStore } from '@/stores/boardStore'
 import type {
   ProfilePatchProposal,
   Proposal,
@@ -15,6 +18,7 @@ import type {
   ProposedGrowthEvent,
   ProposedNodeNote,
   ProposedSkill,
+  ProposedWidget,
 } from '@/types'
 
 /**
@@ -280,6 +284,66 @@ async function applySkills(skills: ProposedSkill[]): Promise<string> {
   return parts.join('；')
 }
 
+/**
+ * 小组件入库。改已有的：代码版本 +1（沙箱据此重建）、清掉暂停、结清批注——
+ * 批注是冲着旧版本提的，新版本是对它们的回答。
+ */
+async function applyWidgets(widgets: ProposedWidget[]): Promise<string> {
+  const boards = useBoardStore.getState()
+  if (!boards.loaded) await boards.load()
+  let created = 0
+  let updated = 0
+  const failed: string[] = []
+
+  for (const w of widgets.filter((x) => x.include && x.errors.length === 0)) {
+    const current = useBoardStore.getState().widgets
+    if (w.widgetId) {
+      const target = current.find((x) => x.id === w.widgetId)
+      if (!target) {
+        failed.push(`「${w.title}」要改的那个小组件已经不在了`)
+        continue
+      }
+      await updateWidget(target.id, {
+        title: w.title,
+        sources: w.sources,
+        code: w.code,
+        rev: target.rev + 1,
+        paused: undefined,
+        notes: [],
+        revisions: [...(target.revisions ?? []), { at: Date.now(), summary: w.summary || '改了代码' }],
+      })
+      updated += 1
+      continue
+    }
+
+    const state = useBoardStore.getState()
+    const board = (w.boardId && state.boards.find((b) => b.id === w.boardId)) || (await state.ensureBoard())
+    const onBoard = current.filter((x) => x.boardId === board.id).map((x) => ({ id: x.id, layout: x.layout }))
+    if (onBoard.length >= MAX_WIDGETS_PER_BOARD) {
+      failed.push(`看板「${board.name}」已经放满 ${MAX_WIDGETS_PER_BOARD} 个`)
+      continue
+    }
+    await addWidget({
+      boardId: board.id,
+      title: w.title,
+      sources: w.sources,
+      code: w.code,
+      layout: placeNew(onBoard, 6, 5),
+      revisions: [{ at: Date.now(), summary: w.summary || '新建' }],
+    })
+    // 下一个要看得见这一个，否则会叠在同一格上
+    await useBoardStore.getState().load()
+    created += 1
+  }
+  await useBoardStore.getState().load()
+
+  const parts: string[] = []
+  if (created) parts.push(`放上看板 ${created} 个`)
+  if (updated) parts.push(`改好 ${updated} 个`)
+  if (failed.length) parts.push(`没成：${failed.join('；')}`)
+  return parts.join('；') || '没有勾选任何小组件'
+}
+
 /** 提案的出处，写进 artifact 便于溯源「这份东西是哪个 skill 产出的」 */
 export interface ApplyContext {
   skillName?: string
@@ -307,6 +371,8 @@ export async function applyProposal(proposal: Proposal, context: ApplyContext = 
     case 'skill':
       // 技能不属于 planning 数据，写完不必让 planningStore 全量重读
       return applySkills(proposal.skills)
+    case 'widget':
+      return applyWidgets(proposal.widgets)
     default:
       // 旧提案不再可确认；ProposalCard 也不会给出确认按钮，这里是兜底
       return '这张卡片来自旧版本，已无法确认'

@@ -5,7 +5,10 @@ import { api, ApiError, NetworkError, type BoardUser } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 /**
- * 看板。**老师专用。**
+ * 名单。**老师专用。**
+ *
+ * S16b 之前这一页叫「看板」，那时候没有别的东西叫看板。现在「看板」是学生自己那块，
+ * 两个同名的东西在同一个产品里各指一物，谁都会点错——这一页做的事本来就是名单。
  *
  * 回答的只有一个问题：名单上有谁，今天各用掉了多少。
  *
@@ -22,7 +25,7 @@ import { cn } from '@/lib/utils'
  * 一个「今天全站共 N 次调用」的大字会被读成学栖的数字，实际是两边之和——
  * 那种数字比不给更糟。逐行的数也有同样的性质，所以表下面写明了它算的是什么。
  */
-export function BoardPanel() {
+export function RosterPanel() {
   const [state, setState] = useState<
     { kind: 'loading' } | { kind: 'ready'; day: string; users: BoardUser[] } | { kind: 'error'; message: string }
   >({ kind: 'loading' })
