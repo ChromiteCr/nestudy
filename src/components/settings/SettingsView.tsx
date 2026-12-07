@@ -8,6 +8,8 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { useChatStore } from '@/stores/chatStore'
 import { usePlanningStore } from '@/stores/planningStore'
 import { useSkillStore } from '@/stores/skillStore'
+import { useBoardStore } from '@/stores/boardStore'
+import { useReminderStore } from '@/stores/reminderStore'
 import { useAccountStore } from '@/stores/accountStore'
 import { downloadJson, exportAll, importAll } from '@/lib/db/backup'
 import { ProfileForm } from '@/components/profile/ProfileForm'
@@ -323,11 +325,20 @@ function DataPanel() {
     try {
       const bundle = JSON.parse(await file.text())
       await importAll(bundle)
-      // skillStore 也要重载：备份里带着自建技能，不刷新的话 agent 还看着旧的那批
+      // 导入改了哪张表，就重载哪个 store，否则界面和 agent 还看着导入前那份：
+      // - settings：备份带着模型配置；不重载的话，下一次改设置会把旧的那份写回去
+      // - skill：备份带着自建技能，agent 要看新的那批
+      // - 看板：备份带着看板和小组件
+      // - 提醒按开屏的顺序，等事项载完再算，不然提醒条还是导入前的档案算出来的
       await Promise.all([
+        useSettingsStore.getState().load(),
         useChatStore.getState().init(),
-        usePlanningStore.getState().load(),
+        usePlanningStore
+          .getState()
+          .load()
+          .then(() => useReminderStore.getState().init()),
         useSkillStore.getState().load(),
+        useBoardStore.getState().load(),
       ])
       toast.success('备份已导入')
     } catch (err) {
