@@ -1,5 +1,11 @@
 import type { ChatProvider } from '@/lib/ai/provider'
-import { estimateTokens, planCompaction, renderForSummary, type CompactionPlan } from './context'
+import {
+  estimateTokens,
+  planCompaction,
+  renderForSummary,
+  selectContextMessages,
+  type CompactionPlan,
+} from './context'
 import type { Message } from '@/types'
 
 /**
@@ -17,6 +23,8 @@ const SUMMARY_PROMPT = `你在压缩一段学习助手与学生的对话历史�
 3. 已经产生的提案卡及其结果（确认了什么、忽略了什么）
 4. 尚未完成的事：答应过要做但还没做的、悬而未决的问题
 5. 当前正在遵循的 skill 及其关键约束（如果有）
+
+如果开头附了【上一次的摘要】，说明这段对话此前已经压缩过：输出合并后的**一份**摘要。上一次摘要里的要点逐条保留（后面的对话明确推翻了的除外），再把新的内容补进去。新的这份会取代上一次的，这里漏掉的，之后就再也找不回来了。
 
 不要复述寒暄，不要加评价，不要编造原文里没有的内容。直接输出摘要正文，不要写"以下是摘要"之类的开场白。`
 
@@ -39,14 +47,18 @@ export async function summarizeForCompaction(
   const plan = planCompaction(messages, keepRecentTokens)
   if (!plan) return null
 
+  // 上一次的摘要也要交给模型。新记录一生效，旧摘要就不再回放（只认最近一次压缩），
+  // 不并进来的话，第一次压缩记下的事在第二次压缩之后就整个消失了
+  const previous = selectContextMessages(messages).summary
   const transcript = renderForSummary(plan.dropped)
-  const beforeTokens = estimateTokens(transcript)
+  const input = previous ? `【上一次的摘要】\n${previous}\n\n【这之后的对话】\n${transcript}` : transcript
+  const beforeTokens = estimateTokens(input)
 
   let summary = ''
   for await (const event of provider.streamChat(
     [
       { role: 'system', content: SUMMARY_PROMPT },
-      { role: 'user', content: transcript },
+      { role: 'user', content: input },
     ],
     { signal },
   )) {

@@ -1,6 +1,6 @@
 # 学栖 nestudy
 
-![version](https://img.shields.io/badge/version-S16b3-blue)
+![version](https://img.shields.io/badge/version-S16b4-blue)
 ![license](https://img.shields.io/github/license/ChromiteCr/nestudy)
 ![last commit](https://img.shields.io/github/last-commit/ChromiteCr/nestudy)
 ![commit activity](https://img.shields.io/github/commit-activity/m/ChromiteCr/nestudy)
@@ -71,6 +71,7 @@ Vite · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Zustand · Dex
 
 | 版本 | 日期 | 变更内容 | 类型 |
 |------|------|----------|------|
+| S16b4 | 2026-12-07 | **修：第二次压缩丢掉第一次的摘要**。回放只认最近一次压缩，新摘要一生效，上一份就不再送给模型；而生成新摘要时只给了这次要压掉的那段对话，没给上一份摘要——第一次压缩记下的事（目标学校、分数、答应过要做的）在第二次压缩之后整个消失，不报错，只是模型突然忘了。改成把上一份摘要以「【上一次的摘要】」放在前面一起交给模型，提示词要求合并成一份、旧要点逐条保留。自动压缩和 `/compact` 走的是同一个函数，一处改两处好。加 1 个测试（拿修之前的代码跑会挂） | fix |
 | S16b3 | 2026-12-07 | **修：导入备份后看板、提醒、模型设置不刷新**。备份里有看板和小组件，导入后的重载清单却只有聊天、事项、技能三家，看板要刷新页面才看得到；提醒条也还是导入前那份档案算出来的。补上看板重载，提醒照开屏的顺序等事项载完再算。顺带补了同一类的第四处：导入会改写模型配置，内存里那份却没跟着变，下一次改设置就把旧的写回库里，导入的配置悄悄没了。验过：导入一份带看板、三天后考试、另一种模型通道的备份，不刷新页面，看板多出那一页、提醒条出现「还有 3 天」、通道当场切过去 | fix |
 | S16b2 | 2026-12-07 | **修：粘贴导入在免费通道用不了**。解析器自己 new 一个 OpenAI 客户端、先查 API Key，绕开了 `resolveProvider`——用免费额度的人一点「AI 解析」就是「请先在设置中填写 API Key」，而那条通道根本不要 Key。改成和聊天同一条通道：`resolveProvider` + `streamChat` 带上 propose_events，收 `tool_calls` 事件，再交给原来的 `parseEventsArgs`。自带 Key 没填时仍提示填 Key；免费通道没登录时报「要先登录」 | fix |
 | S16b1 | 2026-12-07 | **修：skill 正文一长就悄悄失效**。会话按哪个 skill 走，靠 `read_skill` 结果末尾的标记认，而回放把旧的工具结果截到 4000 字——skill-creator（5.8K 字）、project-brainstorm、application-timeline-builder 这几个，**从第二条消息起**标记就被截掉：能力面放回全量、轮数和提问额度回默认、系统提示不再说「正在遵循」，模型看到的定义也只剩前 4000 字。不报错、界面照常，所以一直没被发现。改法：skill 状态从**全部持久消息**还原（压缩掉的也算），判定挪进纯模块 `runtime/skill-restore.ts`，执行器和刷新后的还原逐条同一套；当前 skill 的定义**整份回放**、不截断，估算上下文也按这一份算，免得晚压缩撞上窗口；定义被压缩挤出上下文时，系统提示改说「先用 read_skill 重新读入」。顺带修了三处同根的：①第二条消息起执行器不知道当前是哪个 skill，skill-creator 读一份参考就被当成换 skill，丢掉自己的 propose_skill；②切回以前用过的 skill 切不回去；③后面的回合换 skill，拿到的是两个 skill 能力的交集。**引入 `npm test`**（照 modeling 的 node:test + tsx），先写 3 个测试守这条规则 | fix |
