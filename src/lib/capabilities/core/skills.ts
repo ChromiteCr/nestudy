@@ -1,4 +1,5 @@
 import { getSkill, listSkills } from '@/lib/skills'
+import { SKILL_LOADED_MARKER } from '@/lib/runtime/skill-restore'
 import type { Capability } from '../types'
 
 /**
@@ -16,9 +17,6 @@ import type { Capability } from '../types'
  * 读取本身是一次**工具调用**，因此它在对话里是可见的、可回放的：
  * 用户看得到 agent 在什么时候决定用哪个 skill，模型下一轮也还记得读过什么。
  */
-
-/** 执行器靠这个前缀识别"这一轮读进来的是哪个 skill"，据此收窄后续轮次的能力面 */
-export const SKILL_LOADED_MARKER = '@@skill-loaded:'
 
 export const readSkillCapability: Capability = {
   name: 'read_skill',
@@ -65,7 +63,8 @@ export const readSkillCapability: Capability = {
       '以下是它的完整定义，按其中的流程与边界工作。与通用规范冲突时以它为准，但"不直接写库、不代写"两条不可越过。',
     ].join('\n')
 
-    // 尾行给执行器读，不是给模型读的；模型看到也无妨
+    // 尾行给执行器读，不是给模型读的；模型看到也无妨。
+    // 执行器和刷新后的还原都靠它认出读进来的是哪个 skill（见 runtime/skill-restore.ts）
     return `${header}\n\n---\n\n${body}\n\n${SKILL_LOADED_MARKER}${manifest.name}`
   },
 }

@@ -18,16 +18,12 @@ import { recordSkillRun } from '@/lib/db/skill-runs'
 import { resolveProvider } from '@/lib/ai'
 import { buildSystemPrompt } from '@/lib/ai/system-prompt'
 import { applyProposal, listCapabilities } from '@/lib/capabilities'
-import { DEFAULT_MAX_ASKS, DEFAULT_MAX_ROUNDS, listSkills, type LoadedSkill } from '@/lib/skills'
+import { DEFAULT_MAX_ASKS, DEFAULT_MAX_ROUNDS, getSkill, listSkills, type LoadedSkill } from '@/lib/skills'
 import { summarizeForCompaction } from '@/lib/runtime/compaction'
 import { buildTurns, measureContext, MANUAL_KEEP_RECENT_TOKENS } from '@/lib/runtime/context'
 import { generateConversationTitle } from '@/lib/runtime/title'
-import {
-  loadedSkillsFromTurns,
-  narrowByLoadedSkills,
-  runAgentLoop,
-  type RunHandlers,
-} from '@/lib/runtime/executor'
+import { runAgentLoop, type RunHandlers } from '@/lib/runtime/executor'
+import { skillContext } from '@/lib/runtime/skill-restore'
 import { useSettingsStore } from './settingsStore'
 import { useReminderStore } from './reminderStore'
 
@@ -333,11 +329,13 @@ async function maybeGenerateTitle(conversationId: string, set: Set, get: Get) {
   }
 }
 
-/** 当前会话的上下文占用，输入框脚注展示用 */
-export function selectContextUsage(messages: Message[], contextWindow: number) {
+/** 当前会话的上下文占用，输入框脚注展示用；`exited` 是这个会话里用户退出的 skill */
+export function selectContextUsage(messages: Message[], contextWindow: number, exited: string[] = []) {
   // 用全量能力面估系统提示词，取上界——宁可显示得偏满，也别让用户以为还有余量
   const system = buildSystemPrompt({ capabilities: listCapabilities(), skills: listSkills() })
-  return measureContext(system, messages, contextWindow)
+  return measureContext(system, messages, contextWindow, {
+    keepWhole: skillContext(messages, getSkill, exited).keepWhole,
+  })
 }
 
 /** 生成摘要并落库为一条压缩记录；返回 null 表示没什么可压的 */
@@ -485,8 +483,11 @@ async function runConversation(conversationId: string, set: Set, get: Get) {
   }
 
   try {
+    // 用户手动退出的 skill 不再生效——退出的语义就是"别再按它走"，能力面也跟着放回去
+    const exited = get().conversations.find((c) => c.id === conversationId)?.exitedSkills ?? []
+
     // 装配前先看要不要压缩：撞上 400 再处理就晚了，那时整个会话都发不出去
-    const usage = selectContextUsage(get().messages, modelConfig.contextWindow)
+    const usage = selectContextUsage(get().messages, modelConfig.contextWindow, exited)
     if (usage.needsCompaction) {
       set({ compacting: true })
       try {
@@ -496,18 +497,18 @@ async function runConversation(conversationId: string, set: Set, get: Get) {
       }
     }
 
-    const history = buildTurns(get().messages)
-    // 会话里读过的 skill 从历史还原：刷新之后能力面不会重新放宽。
-    // 用户手动退出的除外——退出的语义就是"别再按它走"，能力面也跟着放回去
-    const exited = get().conversations.find((c) => c.id === conversationId)?.exitedSkills ?? []
-    const restored = loadedSkillsFromTurns(history).filter((s) => !exited.includes(s.manifest.name))
-    const base = narrowByLoadedSkills(listCapabilities(), restored)
+    // 会话里读过的 skill 从**全部**历史还原（压缩之后再算：定义有没有被挤出去，看压缩后的那一份）。
+    // 不能从回放用的轮次还原：回放把旧结果截到 4000 字，长定义末尾的标记会被截掉
+    const skills = skillContext(get().messages, getSkill, exited)
+    const restored = skills.active
+    const current = restored.at(-1)
+    const history = buildTurns(get().messages, { keepWhole: skills.keepWhole })
     // 轮数也跟着生效的那个 skill 走：换到一个短流程之后还按上一个的上限跑，
     // 等于给了它绕远路的余地
-    const maxRounds = restored[restored.length - 1]?.manifest.maxRounds ?? DEFAULT_MAX_ROUNDS
+    const maxRounds = current?.manifest.maxRounds ?? DEFAULT_MAX_ROUNDS
     // 提问额度也跟着生效的那个 skill 走。访谈类的会声明一个大得多的数——
     // 那里「一句一句问」是对的，而默认值 2 正是为了禁止那种做法而设的
-    const maxAsks = restored[restored.length - 1]?.manifest.maxAsks ?? DEFAULT_MAX_ASKS
+    const maxAsks = current?.manifest.maxAsks ?? DEFAULT_MAX_ASKS
 
     const result = await runAgentLoop({
       provider: resolveProvider(modelConfig),
@@ -517,9 +518,12 @@ async function runConversation(conversationId: string, set: Set, get: Get) {
           skills: listSkills(),
           loadedSkills: [...restored, ...loadedSkills],
           exitedSkills: exited,
+          // 本轮刚读进来的，定义自然就在上文
+          definitionInContext: skills.definitionInContext || loadedSkills.length > 0,
         }),
       history,
-      capabilities: base,
+      capabilities: listCapabilities(),
+      activeSkill: current,
       maxRounds,
       askBudget: Math.max(0, maxAsks - askStreak(get().messages)),
       signal: abortController.signal,
@@ -527,7 +531,8 @@ async function runConversation(conversationId: string, set: Set, get: Get) {
     })
     rounds = result.rounds
     proposals = result.proposals
-    loaded = [...restored, ...result.loadedSkills]
+    // 重读、切回去会让同一个 skill 出现两次，一次运行只记一笔
+    loaded = [...new Map([...restored, ...result.loadedSkills].map((s) => [s.manifest.name, s])).values()]
 
     // stop === 'ask' 是正常停机，不是异常收尾：卡片自己会说话，再补一句
     // "先停在这里"只会让用户以为出了问题

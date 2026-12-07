@@ -46,7 +46,11 @@ export function Composer() {
   const exitSkill = useChatStore((s) => s.exitSkill)
   const contextWindow = useSettingsStore((s) => s.modelConfig.contextWindow)
 
-  const usage = useMemo(() => selectContextUsage(messages, contextWindow), [messages, contextWindow])
+  const exited = conversations.find((c) => c.id === activeId)?.exitedSkills
+  const usage = useMemo(
+    () => selectContextUsage(messages, contextWindow, exited),
+    [messages, contextWindow, exited],
+  )
   // 订阅能力面，并**显式**喂给 narrowForSkill，而不是用读全局注册表的
   // `resolveForSkill`。两者算出来的东西一样，但注册表在 S16a 之后会随插件启停变，
   // 走全局那条的话这个 memo 看不见变化（依赖里也写不出来，lint 还会说这条依赖多余）。

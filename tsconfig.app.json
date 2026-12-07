@@ -28,5 +28,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* 测试跑在 node 里，由 tsconfig.scripts.json 检查 */
+  "exclude": ["src/**/*.test.ts"]
 }

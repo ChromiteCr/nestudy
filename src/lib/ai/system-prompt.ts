@@ -53,6 +53,11 @@ export interface SystemPromptInput {
   loadedSkills?: LoadedSkill[]
   /** 用户手动退出的 skill 名。正文还在上文里，必须显式说明不再遵循 */
   exitedSkills?: string[]
+  /**
+   * 当前 skill 的定义还在不在上文。压缩会把激活时那条 read_skill 结果挤出去，
+   * 那时还说「定义在上文、不要重读」，模型就只能凭摘要里的一句话走一整套流程
+   */
+  definitionInContext?: boolean
 }
 
 export function buildSystemPrompt({
@@ -60,6 +65,7 @@ export function buildSystemPrompt({
   skills,
   loadedSkills = [],
   exitedSkills = [],
+  definitionInContext = true,
 }: SystemPromptInput): string {
   const parts = [BASE.replace('{{today}}', isoToday())]
 
@@ -83,9 +89,19 @@ export function buildSystemPrompt({
   // 早先读过的定义还在上文里，得说明它们已经不作数，否则模型会把两套流程混着走
   if (loadedSkills.length > 0) {
     const active = loadedSkills[loadedSkills.length - 1].manifest
-    const previous = loadedSkills.slice(0, -1)
+    // 重读、切回去都会让同一个 skill 出现不止一次；当前那个更不能又被说成「不再生效」
+    const previous = [
+      ...new Map(
+        loadedSkills
+          .slice(0, -1)
+          .filter((s) => s.manifest.name !== active.name)
+          .map((s) => [s.manifest.name, s]),
+      ).values(),
+    ]
     const lines = [
-      `当前正在遵循的 skill：${active.name}（${active.displayName}）。定义已经在上文的工具结果里，不要重复读取。`,
+      definitionInContext
+        ? `当前正在遵循的 skill：${active.name}（${active.displayName}）。定义已经在上文的工具结果里，不要重复读取。`
+        : `当前正在遵循的 skill：${active.name}（${active.displayName}）。它的定义在压缩上下文时移出去了，要照着它的流程做事，先用 read_skill 重新读入。`,
     ]
     if (previous.length > 0) {
       lines.push(

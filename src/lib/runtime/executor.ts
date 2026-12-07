@@ -1,8 +1,8 @@
 import type { ChatProvider, ChatTurn, StreamEvent, ToolCallRequest } from '@/lib/ai/provider'
 import { narrowForSkill, type Capability } from '@/lib/capabilities'
-import { SKILL_LOADED_MARKER } from '@/lib/capabilities/core/skills'
 import { getSkill, readsSkillsAsData, type LoadedSkill } from '@/lib/skills'
 import type { AskRequest, MessageToolCall, Proposal } from '@/types'
+import { skillNameFromResult } from './skill-restore'
 
 /**
  * 多轮 session 引擎。
@@ -45,8 +45,14 @@ export interface RunRequest {
   buildSystemPrompt: (capabilities: Capability[], loadedSkills: LoadedSkill[]) => string
   /** 从持久化历史装配出来的轮次（不含 system） */
   history: ChatTurn[]
-  /** 起始能力面 */
+  /** 用户的起始能力面，**没有**按任何 skill 收窄过；按 `activeSkill` 收窄在这里面做 */
   capabilities: Capability[]
+  /**
+   * 开局时就在生效的 skill（从历史还原的那个）。没有它，这一轮里读别的 skill
+   * 算不算查资料就只看本轮读进来的——skill-creator 到了第二条消息，读一份参考
+   * 就会被当成换 skill，把自己的 propose_skill 弄丢
+   */
+  activeSkill?: LoadedSkill
   maxRounds: number
   /** 本次运行还允许出几张提问卡；用完之后 ask_user 一律驳回 */
   askBudget: number
@@ -68,6 +74,7 @@ export async function runAgentLoop({
   buildSystemPrompt,
   history,
   capabilities,
+  activeSkill,
   maxRounds,
   askBudget,
   signal,
@@ -76,7 +83,11 @@ export async function runAgentLoop({
   const convo: ChatTurn[] = [...history]
   const loadedSkills: LoadedSkill[] = []
   const referencedSkills: LoadedSkill[] = []
-  let granted = capabilities
+  // 按当前 skill 收窄，但收窄的底一直是用户的起始面，不是上一个 skill 收窄后的面：
+  // 那样换到第二个 skill 时拿到的是两者的交集——界面写着「正在遵循」它，
+  // 它声明的工具却被上一个挡掉，agent 只好改口让学生手动贴数据。
+  // 要守的是「不超过用户的起始面」：skill 拿不到用户本来就没有的能力，写库仍然一律要用户确认
+  let granted = activeSkill ? narrowForSkill(capabilities, activeSkill.manifest).granted : capabilities
   let proposals = 0
   let toolChars = 0
   let effectiveMaxRounds = maxRounds
@@ -136,8 +147,19 @@ export async function runAgentLoop({
 
         const skill = detectLoadedSkill(result)
         const known = (s: LoadedSkill) => s.manifest.name === skill?.manifest.name
-        const fresh = skill && !loadedSkills.some(known) && !referencedSkills.some(known)
-        const active = loadedSkills[loadedSkills.length - 1]
+        const active = loadedSkills[loadedSkills.length - 1] ?? activeSkill
+
+        // 重读当前这个：多半是压缩把它的定义挤出了上下文。定义回到上文，能力面不动。
+        // 记进本轮读入的，系统提示才知道定义又在上文了
+        if (skill && active && known(active)) {
+          await push(result)
+          loadedSkills.push(skill)
+          continue
+        }
+
+        // 以前读入过、后来换走了的，再读一次就是切回去，照常激活。
+        // 判定与 `restoreSkills` 逐条一致，刷新之后才还原得出同一个状态
+        const fresh = skill && !referencedSkills.some(known)
 
         // 当前 skill 把"读别的 skill"写进了自己的能力声明（如 skill-creator 要拿现成的
         // 当范本），那么这次读取是**查资料**，不是改换门庭。不加这一层，skill-creator
@@ -240,49 +262,10 @@ export async function runAgentLoop({
   return { rounds: effectiveMaxRounds, proposals, loadedSkills, stop: 'rounds' }
 }
 
-/** read_skill 的结果尾行带标记，据此知道这一轮读进来的是哪个 skill */
+/** read_skill 的结果尾行带标记，据此知道这一次读进来的是哪个 skill */
 function detectLoadedSkill(result: string): LoadedSkill | undefined {
-  const at = result.lastIndexOf(SKILL_LOADED_MARKER)
-  if (at === -1) return undefined
-  const name = result.slice(at + SKILL_LOADED_MARKER.length).trim()
+  const name = skillNameFromResult(result)
   return name ? getSkill(name) : undefined
-}
-
-/**
- * 会话里**激活过**哪些 skill（从历史还原，最后一个是当前生效的）。
- *
- * 与执行器同一套判定：当前 skill 声明了 `read_skill` 时，它之后的读取算查资料，
- * 不算换 skill。两处必须一致，否则刷新一次能力面就变了。
- */
-export function loadedSkillsFromTurns(turns: ChatTurn[]): LoadedSkill[] {
-  const seen: LoadedSkill[] = []
-  const active: LoadedSkill[] = []
-  for (const turn of turns) {
-    if (turn.role !== 'tool') continue
-    const skill = detectLoadedSkill(turn.content)
-    if (!skill || seen.some((s) => s.manifest.name === skill.manifest.name)) continue
-    seen.push(skill)
-    const current = active[active.length - 1]
-    if (current && readsSkillsAsData(current.manifest)) continue
-    active.push(skill)
-  }
-  return active
-}
-
-/**
- * 起始能力面：按会话里**最后读入**的那个 skill 收窄，刷新之后约束不会松掉。
- *
- * 取最后一个而不是依次相交：一次会话里换用第二个 skill 是正常操作
- * （"帮我排计划" → "顺便把活动栏压一下"），相交会让第二个 skill 声明的工具
- * 被第一个挡掉，而界面上明明写着"正在遵循"它。用户看到的是 agent 中途说
- * "这个能力没开放"然后改口让他手动贴数据。
- *
- * 安全上真正要守的是**不超过用户的起始面**——收窄始终以 base 为准，
- * skill 拿不到用户本来就没有的能力；写库仍然一律要用户在卡片上确认。
- */
-export function narrowByLoadedSkills(base: Capability[], loaded: LoadedSkill[]): Capability[] {
-  const active = loaded[loaded.length - 1]
-  return active ? narrowForSkill(base, active.manifest).granted : base
 }
 
 async function collectRound(stream: AsyncIterable<StreamEvent>, onText: (delta: string) => void) {

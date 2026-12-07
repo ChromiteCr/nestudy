@@ -77,6 +77,14 @@ export function selectContextMessages(messages: Message[]): SelectedContext {
   return { summary: last.content, kept }
 }
 
+export interface ReplayOptions {
+  /**
+   * 这几条工具结果原样回放，不截断：当前 skill 的定义（见 `skillContext`）。
+   * 定义是要一直照着做的，截掉后半截，模型就只照着前 4000 字走
+   */
+  keepWhole?: ReadonlySet<string>
+}
+
 /**
  * 消息 → 模型轮次。
  *
@@ -84,7 +92,7 @@ export function selectContextMessages(messages: Message[]): SelectedContext {
  * - assistant 带了 toolCalls 但对应的 tool 结果不在（上一轮被中断/被压掉）→ 摘掉 toolCalls
  * - 孤儿 tool 结果（前面没有发起它的 assistant）→ 丢弃
  */
-export function buildTurns(messages: Message[]): ChatTurn[] {
+export function buildTurns(messages: Message[], { keepWhole }: ReplayOptions = {}): ChatTurn[] {
   const { summary, kept } = selectContextMessages(messages)
   const turns: ChatTurn[] = []
 
@@ -124,7 +132,7 @@ export function buildTurns(messages: Message[]): ChatTurn[] {
         turns.push({
           role: 'tool',
           toolCallId: call.id,
-          content: truncateForReplay(result.content).content,
+          content: keepWhole?.has(result.id) ? result.content : truncateForReplay(result.content).content,
         })
       }
       continue
@@ -156,8 +164,14 @@ export interface ContextUsage {
   needsCompaction: boolean
 }
 
-export function measureContext(systemPrompt: string, messages: Message[], contextWindow: number): ContextUsage {
-  const tokens = estimateTokens(systemPrompt) + estimateTurnsTokens(buildTurns(messages))
+export function measureContext(
+  systemPrompt: string,
+  messages: Message[],
+  contextWindow: number,
+  replay: ReplayOptions = {},
+): ContextUsage {
+  // 与实际发出去的那份同一套装配：整份回放的定义少算了，就会晚压缩、撞上窗口
+  const tokens = estimateTokens(systemPrompt) + estimateTurnsTokens(buildTurns(messages, replay))
   const limit = Math.max(1, contextWindow - COMPACTION_RESERVE_TOKENS)
   return { tokens, limit, ratio: tokens / limit, needsCompaction: tokens > limit }
 }

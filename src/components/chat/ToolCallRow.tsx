@@ -4,7 +4,7 @@ import { Mono } from '@/components/ui/mono'
 import { cn } from '@/lib/utils'
 import { getSkill } from '@/lib/skills'
 import { getCapability } from '@/lib/capabilities'
-import { SKILL_LOADED_MARKER } from '@/lib/capabilities/core/skills'
+import { skillNameFromResult } from '@/lib/runtime/skill-restore'
 import { WEB_CAPABILITY_NAMES } from '@/lib/capabilities/research/web'
 import type { Message } from '@/types'
 
@@ -95,7 +95,6 @@ export function ToolCallRow({ message, args, appearDelay }: ToolCallRowProps) {
 }
 
 function skillFromResult(content: string) {
-  const at = content.lastIndexOf(SKILL_LOADED_MARKER)
-  if (at === -1) return undefined
-  return getSkill(content.slice(at + SKILL_LOADED_MARKER.length).trim())
+  const name = skillNameFromResult(content)
+  return name ? getSkill(name) : undefined
 }
