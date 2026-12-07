@@ -8,7 +8,7 @@ import { SettingsView } from '@/components/settings/SettingsView'
 import { useChatStore } from '@/stores/chatStore'
 import { usePlanningStore } from '@/stores/planningStore'
 import { useReminderStore } from '@/stores/reminderStore'
-import { useAccountStore } from '@/stores/accountStore'
+import { gateOf, useAccountStore } from '@/stores/accountStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useSkillStore } from '@/stores/skillStore'
 import { usePluginStore } from '@/stores/pluginStore'
@@ -17,6 +17,7 @@ import { SkillsView } from '@/components/skills/SkillsView'
 import { PluginView } from '@/components/plugins/PluginView'
 import { BoardView } from '@/components/board/BoardView'
 import { LazyBoundary } from '@/components/layout/LazyBoundary'
+import { AccountGate } from '@/components/account/AccountGate'
 import { startRouter, useRouteStore } from '@/stores/routeStore'
 import { CHAT_ROUTE, routeOf, viewOf, type Route, type SettingsSection } from '@/lib/route'
 import { getPlugin } from '@/plugins/registry'
@@ -47,6 +48,8 @@ export default function App() {
   const route = useRouteStore((s) => s.route)
   const navigate = useRouteStore((s) => s.navigate)
   const settingsLoaded = useSettingsStore((s) => s.loaded)
+  // 暂停了、或者资料没填全：先挡一道，出口只有退出登录（S17a）
+  const gate = useAccountStore((s) => gateOf(s.me))
 
   useEffect(() => startRouter(), [])
 
@@ -74,6 +77,18 @@ export default function App() {
   }, [])
 
   if (!settingsLoaded) return null
+
+  if (gate) {
+    // 地址不动：填完资料还回到他本来要去的那一页（比如别人发来的链接）
+    return (
+      <TooltipProvider delayDuration={200}>
+        <div className="flex h-dvh bg-background text-foreground">
+          <AccountGate kind={gate} />
+        </div>
+        <Toaster position="top-center" />
+      </TooltipProvider>
+    )
+  }
 
   const view = viewOf(route)
   // 点的就是现在这一格就不动：设置页停在哪个分类，再点一下「设置」还在那个分类

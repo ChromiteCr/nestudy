@@ -1,6 +1,18 @@
-import { useRef } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import { toast } from 'sonner'
-import { Blocks, ClipboardList, Cpu, Database, Download, GraduationCap, Palette, Upload } from 'lucide-react'
+import {
+  Blocks,
+  ClipboardList,
+  Cloud,
+  Cpu,
+  Database,
+  Download,
+  GraduationCap,
+  Loader2,
+  Palette,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TextField } from '@/components/ui/text-field'
 import { Mono } from '@/components/ui/mono'
@@ -14,11 +26,17 @@ import { useAccountStore } from '@/stores/accountStore'
 import { downloadJson, exportAll, importAll } from '@/lib/db/backup'
 import { ProfileForm } from '@/components/profile/ProfileForm'
 import { AppearancePanel } from './AppearancePanel'
-import { RosterPanel } from './RosterPanel'
 import { AccountSection } from './AccountPanel'
 import { PluginManagerPanel } from '@/components/plugins/PluginManagerPanel'
 import { cn } from '@/lib/utils'
 import type { SettingsSection } from '@/lib/route'
+
+/*
+  名单和管理只有老师、管理员看得见，单独下载：其余所有人的首屏不用为这两页付代码量。
+  下载失败由外面那层 `LazyBoundary` 接住（App.tsx 里包着整个设置页）
+*/
+const RosterPanel = lazy(() => import('./RosterPanel').then((m) => ({ default: m.RosterPanel })))
+const AdminPanel = lazy(() => import('./AdminPanel').then((m) => ({ default: m.AdminPanel })))
 
 interface CategoryDef {
   key: SettingsSection
@@ -26,6 +44,8 @@ interface CategoryDef {
   icon: typeof Cpu
   /** 只有老师看得见。**真正的边界在服务器**（`/v1/roster` 认 role），这里少画一项只是别去撩拨 */
   teacherOnly?: boolean
+  /** 只有管理员看得见。同上，服务器只认 `ADMIN_EMAILS` */
+  adminOnly?: boolean
 }
 
 /**
@@ -46,6 +66,7 @@ const CATEGORIES: CategoryDef[] = [
   { key: 'plugins', label: '插件', icon: Blocks },
   { key: 'data', label: '数据', icon: Database },
   { key: 'roster', label: '名单', icon: ClipboardList, teacherOnly: true },
+  { key: 'admin', label: '管理', icon: ShieldCheck, adminOnly: true },
 ]
 
 interface SettingsViewProps {
@@ -61,7 +82,8 @@ interface SettingsViewProps {
  */
 export function SettingsView({ section, onSectionChange }: SettingsViewProps) {
   const isTeacher = useAccountStore((s) => s.me?.role === 'teacher')
-  const categories = CATEGORIES.filter((c) => !c.teacherOnly || isTeacher)
+  const isAdmin = useAccountStore((s) => s.me?.admin === true)
+  const categories = CATEGORIES.filter((c) => (!c.teacherOnly || isTeacher) && (!c.adminOnly || isAdmin))
   const category = section ?? 'model'
   /*
     退出登录、或者换成学生账号之后，本来停在「名单」上的人要被送回去——
@@ -105,7 +127,10 @@ export function SettingsView({ section, onSectionChange }: SettingsViewProps) {
           {active === 'appearance' && <AppearancePanel />}
           {active === 'plugins' && <PluginManagerPanel />}
           {active === 'data' && <DataPanel />}
-          {active === 'roster' && <RosterPanel />}
+          <Suspense fallback={<Loader2 className="size-4 animate-spin text-muted-foreground" />}>
+            {active === 'roster' && <RosterPanel />}
+            {active === 'admin' && <AdminPanel />}
+          </Suspense>
         </div>
       </div>
     </main>
@@ -141,7 +166,7 @@ function ProfilePanel() {
         ③`reflection-interviewer` 的边界一节写着「不替学生反思／不先写一版／
           不润色／不追求圆满」，而 `Artifact.takeaway` 没说就留空是它的代码落点。
 
-        摆在「不上传云端」上面：先说不替你做，再说不传出去，
+        摆在「个人记录不上传」上面：先说不替你做，再说哪些不传出去，
         合起来是这个产品的两条底线。
       */}
       <div className="space-y-1.5 border-t pt-5 text-sm text-muted-foreground">
@@ -168,16 +193,26 @@ function ProfilePanel() {
         </p>
       </div>
 
+      {/*
+        S17 合并之前这里写的是「一字都没上传过」，那时候账号只管身份和用量。
+        合并之后有了要和别人一起用的东西（交作业、组队、论文），它们只能在服务器上——
+        所以改成**分两类说清楚**，而不是把那句承诺悄悄删掉。
+        个人记录那一类的承诺一个字没变。
+      */}
       <div className="space-y-1.5 border-t pt-5 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">你写的这些也不上传云端。</p>
+        <p className="font-medium text-foreground">你的个人记录不上传。</p>
         <p>
-          档案、事项、反思、画板、资产全都只在这台设备上，
+          档案、事项、反思、画板、资产、对话全都只在这台设备上，
           <strong className="font-medium text-foreground">一字都没上传过</strong>
           ——换设备靠「数据」页里的手动导出导入。
         </p>
         <p>
-          下面的账号是另一回事：它只承载身份、用量与发布。服务器存的是你的邮箱、
-          用了多少额度、你发布到商店的 skill。转发模型请求时是无状态透传，对话内容不落日志。
+          下面的账号是另一回事，它在服务器上：邮箱、真实姓名、在校与否、年级班级、用了多少额度、你发布到商店的 skill。转发模型请求时是无状态透传，对话内容不落日志。
+        </p>
+        <p>
+          之后要和别人一起用的东西——交的作业、组的队、合写的论文——也只能放在服务器上，界面上会挂一朵云
+          <Cloud className="mx-1 inline size-3.5 align-[-2px]" />
+          提醒你。
         </p>
       </div>
 
@@ -199,6 +234,8 @@ function ModelPanel() {
   // `hasToken` 不是 `me`：断网时问不到服务器，`me` 是 null 但人确实登录过。
   // 这一页得和 `resolveProvider` 那道门说同一件事
   const signedIn = useAccountStore((s) => s.hasToken)
+  // 只认服务器明说的 false，同 ChatView：字段缺着、断网问不到，都按开着算
+  const notGranted = useAccountStore((s) => s.me?.relayAllowed === false)
   const free = modelConfig.tier === 'free'
 
   return (
@@ -208,9 +245,11 @@ function ModelPanel() {
           active={free}
           title="用我的账号"
           note={
-            signedIn
-              ? '请求经服务器转发，额度按 token 算。对话内容不落日志。'
-              : '要先在「档案」里登录。请求经服务器转发，对话内容不落日志。'
+            !signedIn
+              ? '要先在「档案」里登录。请求经服务器转发，对话内容不落日志。'
+              : notGranted
+                ? '这个账号还没开：不在校的账号要管理员开通。'
+                : '请求经服务器转发，额度按 token 算。对话内容不落日志。'
           }
           onSelect={() => void updateModelConfig({ tier: 'free' })}
         />
@@ -228,9 +267,11 @@ function ModelPanel() {
 
       {free ? (
         <p className="text-sm text-muted-foreground">
-          {signedIn
-            ? '模型与上下文窗口由服务器定，这里不用配。'
-            : '还没登录——去左边的「档案」用邮箱收个验证码。'}
+          {!signedIn
+            ? '还没登录——去左边的「档案」用邮箱收个验证码。'
+            : notGranted
+              ? '免费通道没给这个账号开，现在发消息会被拒。不在校的账号要管理员开通；等不及的话改用自带 Key。'
+              : '模型与上下文窗口由服务器定，这里不用配。'}
         </p>
       ) : (
         <>

@@ -1,5 +1,5 @@
 import type { ModelConfig } from '@/types'
-import { getToken, relayOrigin, RELAY_MODEL } from '@/lib/api'
+import { getToken, relayOrigin, reportSuspended, RELAY_MODEL } from '@/lib/api'
 import type { ChatProvider } from './provider'
 import { OpenAICompatibleProvider } from './openai-compatible'
 
@@ -54,17 +54,45 @@ export function resolveProvider(config: ModelConfig, purpose: ProviderPurpose = 
     case 'custom':
       return new OpenAICompatibleProvider(config)
     case 'free': {
-      return new OpenAICompatibleProvider({
-        tier: 'free',
-        // relay 认的是会话令牌，不是模型服务商的 key。上游那把 key 在服务器上，
-        // 一个字节都不会到浏览器里
-        baseURL: `${relayOrigin()}/v1`,
-        apiKey: token,
-        model: purpose === 'aux' ? RELAY_MODEL.quick : RELAY_MODEL.tutor,
-        contextWindow: FREE_CONTEXT_WINDOW,
-      })
+      return watchSuspension(
+        new OpenAICompatibleProvider({
+          tier: 'free',
+          // relay 认的是会话令牌，不是模型服务商的 key。上游那把 key 在服务器上，
+          // 一个字节都不会到浏览器里
+          baseURL: `${relayOrigin()}/v1`,
+          apiKey: token,
+          model: purpose === 'aux' ? RELAY_MODEL.quick : RELAY_MODEL.tutor,
+          contextWindow: FREE_CONTEXT_WINDOW,
+        }),
+      )
     }
     default:
       throw new Error(`未知的模型通道：${config.tier satisfies never}`)
   }
+}
+
+/**
+ * 免费通道上撞见「账号已暂停」（M7）：聊着聊着，管理员在队列里驳回了他的名字。
+ *
+ * 错误照常抛给对话那一格显示；同时让整页换成暂停页——和 `lib/api` 里 `request()` 是同一声。
+ * 只包免费通道：自带 Key 那条路不经过我们的服务器，不会回这个码
+ */
+function watchSuspension(inner: ChatProvider): ChatProvider {
+  return {
+    async *streamChat(messages, opts) {
+      try {
+        yield* inner.streamChat(messages, opts)
+      } catch (error) {
+        if (codeOf(error) === 'account_suspended') reportSuspended()
+        throw error
+      }
+    },
+  }
+}
+
+/** OpenAI SDK 的错误带着信封里的 `code`；`humanize` 削掉状态码时把原错误挂在 `cause` 上 */
+function codeOf(error: unknown): unknown {
+  const own = (error as { code?: unknown } | null)?.code
+  if (own !== undefined) return own
+  return ((error as { cause?: { code?: unknown } } | null)?.cause)?.code
 }

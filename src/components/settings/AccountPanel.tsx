@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { TextField } from '@/components/ui/text-field'
 import { Mono } from '@/components/ui/mono'
-import { ApiError, NetworkError, type QuotaView } from '@/lib/api'
+import { CloudMark } from '@/components/ui/cloud-mark'
+import { AccountProfileForm } from '@/components/account/AccountProfileForm'
+import { ApiError, NetworkError, type MeView, type QuotaView } from '@/lib/api'
 import { useAccountStore } from '@/stores/accountStore'
 
 /**
@@ -15,7 +17,7 @@ import { useAccountStore } from '@/stores/accountStore'
  * 两件事；分成两栏的结果是他要在两个地方找同一件事。
  */
 export function AccountSection() {
-  const { me, loading, offline, load, signOut } = useAccountStore()
+  const { me, loading, offline, blocked, load, signOut } = useAccountStore()
 
   useEffect(() => {
     void load()
@@ -23,6 +25,17 @@ export function AccountSection() {
 
   if (loading) {
     return <p className="text-sm text-muted-foreground">正在确认登录状态…</p>
+  }
+
+  if (blocked) {
+    return (
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm">这个账号被老师停用了，去找老师。本地的一切照常可用。</p>
+        <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+          退出登录
+        </Button>
+      </div>
+    )
   }
 
   return (
@@ -40,26 +53,12 @@ export function AccountSection() {
 
 function SignedIn({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const me = useAccountStore((s) => s.me)!
-  const setName = useAccountStore((s) => s.setName)
   const refreshQuota = useAccountStore((s) => s.refreshQuota)
-  const [name, setName_] = useState(me.name ?? '')
-  const [saving, setSaving] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     void refreshQuota()
   }, [refreshQuota])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      await setName(name.trim())
-      toast.success('名字已保存')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '保存失败')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   return (
     <div className="space-y-5">
@@ -70,27 +69,49 @@ function SignedIn({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </Button>
       </div>
 
-      <div className="flex items-start gap-2">
-        <TextField
-          label="名字"
-          wrapClassName="flex-1"
-          value={name}
-          maxLength={40}
-          hint="别人在商店里看到的署名。留空的话显示的是邮箱 @ 前面那一截"
-          onChange={(e) => setName_(e.target.value)}
-        />
-        <Button
-          className="h-13 shrink-0"
-          onClick={() => void save()}
-          disabled={saving || name.trim() === (me.name ?? '')}
-        >
-          保存
-        </Button>
-      </div>
+      {editing ? (
+        <AccountProfileForm mode="settings" onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+      ) : (
+        <ProfileSummary me={me} onEdit={() => setEditing(true)} />
+      )}
 
-      <QuotaBar quota={me.quota} />
+      {/* 免费通道没开的账号用不上额度，摆一条「还剩 100%」只会让人以为能用 */}
+      {me.relayAllowed !== false && <QuotaBar quota={me.quota} />}
     </div>
   )
+}
+
+/** 账号资料一览。老师名单上看到的就是这几样 */
+function ProfileSummary({ me, onEdit }: { me: MeView; onEdit: () => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-3">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">姓名</dt>
+          <dd>{me.name ?? <span className="text-muted-foreground">没填</span>}</dd>
+          <dt className="text-muted-foreground">身份</dt>
+          <dd>{me.role === 'teacher' ? '老师' : schoolLine(me)}</dd>
+        </dl>
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onEdit}>
+          修改
+        </Button>
+      </div>
+      {me.relayAllowed === false && (
+        <p className="text-xs text-muted-foreground">
+          免费通道没给这个账号开：不在校的账号要管理员开通。自带 API Key 照常能用（设置 → 模型）。
+        </p>
+      )}
+      <CloudMark>姓名、在校与否、年级班级存在服务器上：老师的名单上靠它认人。</CloudMark>
+    </div>
+  )
+}
+
+function schoolLine(me: MeView): string {
+  if (me.schoolStatus === 'in_school') {
+    return ['在校', me.grade, me.className].filter(Boolean).join(' · ')
+  }
+  if (me.schoolStatus === 'out_of_school') return '不在校'
+  return '还没选'
 }
 
 /**
@@ -107,10 +128,13 @@ function SignInForm() {
   const [code, setCode] = useState('')
   const [invite, setInvite] = useState('')
   const [needsInvite, setNeedsInvite] = useState(false)
+  /** 邮箱本身被拒的原因：一次性邮箱、收不了信的域名。写在邮箱那一栏下面，不只弹一下 */
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const send = async () => {
     setBusy(true)
+    setEmailError(null)
     try {
       await requestCode(email.trim(), needsInvite ? invite.trim() : undefined)
       setStep('code')
@@ -119,6 +143,11 @@ function SignInForm() {
       if (error instanceof ApiError && error.code === 'invite_required') {
         setNeedsInvite(true)
         toast.info('这个邮箱还不在名单里，填一下邀请码')
+      } else if (
+        error instanceof ApiError &&
+        (error.code === 'email_disposable' || error.code === 'email_undeliverable')
+      ) {
+        setEmailError(error.message)
       } else if (error instanceof NetworkError) {
         toast.error('连不上服务器')
       } else {
@@ -179,7 +208,11 @@ function SignInForm() {
         type="email"
         autoComplete="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        hint={emailError && <span className="text-destructive">{emailError}</span>}
+        onChange={(e) => {
+          setEmail(e.target.value)
+          setEmailError(null)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && email.trim()) void send()
         }}

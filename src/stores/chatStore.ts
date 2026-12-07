@@ -125,7 +125,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ conversations })
     if (get().activeId === id) {
       if (conversations.length > 0) await get().selectConversation(conversations[0].id)
-      else set({ activeId: null, messages: [] })
+      // 报错属于被删的那个对话：不清掉的话，空白页上还挂着它的错
+      else set({ activeId: null, messages: [], error: null })
     }
   },
 

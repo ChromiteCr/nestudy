@@ -1,9 +1,16 @@
 import type {
+  AdminUser,
   BoardUser,
+  EmailBlock,
   ErrorCode,
   MeView,
+  NameReview,
+  NameVerdict,
+  ProfileInput,
   PublishResult,
   QuotaView,
+  SchoolCode,
+  SchoolStatus,
   SkillDetail,
   SkillPage,
   SkillQueueItem,
@@ -21,7 +28,11 @@ export * from './types'
  * 开发时由 vite 的 proxy 转到同一个地方。**两边走同一条代码路径**——
  * 不做「开发写全地址、线上写相对路径」那种分叉，分叉的那一版永远只在一边被测过。
  *
- * 账号只承载身份、用量与发布。事件、反思、画板、档案一律不经过这里，
+ * 经过这里的分两类（S17a 起）：
+ * - **账号**：邮箱、真实姓名、在校与否、年级班级、用量、发布到商店的 skill
+ * - **合作要用的**（S17b 起陆续接上）：modeling 空间的作业提交、组队、论文
+ *
+ * 个人记录——档案、事项、反思、画板、资产、对话——一律不经过这里，
  * 它们从来没有离开过这台浏览器。
  */
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -86,6 +97,24 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 任何一个请求回了 `account_suspended` 时叫一声（M7）。
+ *
+ * 账号可能在用着的时候被暂停（管理员在队列里驳回了他的名字）。这时哪个请求先撞上都一样，
+ * 都该让界面换成暂停页——由 accountStore 登记，重新问一次 `/v1/me`。
+ * 用登记而不是 import：这个文件被 store import，反过来 import 会绕成一个圈
+ */
+let onSuspended: (() => void) | null = null
+
+export function setSuspendedListener(listener: (() => void) | null) {
+  onSuspended = listener
+}
+
+/** 不走 `request()` 的请求——免费通道的流式对话走的是 OpenAI SDK——撞上暂停时从这里叫同一声 */
+export function reportSuspended() {
+  onSuspended?.()
+}
+
 /** 连不上和被拒绝是两件事，要让调用方分得开：一个该重试，一个不该 */
 export class NetworkError extends Error {
   constructor(cause: unknown) {
@@ -118,12 +147,15 @@ async function request<T>(path: string, init: RequestInit & { auth?: boolean } =
   if (!response.ok) {
     const envelope = (payload as { error?: { code?: string; message?: string; detail?: unknown } })
       ?.error
-    throw new ApiError(
+    const error = new ApiError(
       response.status,
       envelope?.code ?? 'server_error',
       envelope?.message ?? '出了点问题。',
       envelope?.detail,
     )
+    // `/v1/me` 对暂停的账号回 200，所以重新问它不会又撞回这里，不会绕圈
+    if (error.code === 'account_suspended') onSuspended?.()
+    throw error
   }
   return payload as T
 }
@@ -157,8 +189,17 @@ export const api = {
 
   me: () => request<MeView>('/v1/me'),
 
-  setName: (name: string) =>
-    request<MeView>('/v1/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
+  /**
+   * 改资料（M7 的新约定，**一定带 schoolStatus**）。
+   * 只交 `{ name }` 服务器回 400；只交姓名加班级是旧站的约定，那条路上名字可疑只排审核、不暂停，
+   * 和这边交之前给的提醒对不上
+   */
+  saveProfile: (input: ProfileInput) =>
+    request<MeView>('/v1/me', { method: 'PATCH', body: JSON.stringify(input) }),
+
+  /** 试判名字，不保存。提交前用：命中驳回就先提醒一句「提交后账号会被暂停」 */
+  checkName: (name: string) =>
+    request<NameVerdict>('/v1/me', { method: 'PATCH', body: JSON.stringify({ name, dryRun: true }) }),
 
   signOut: () => request<void>('/v1/auth/sign-out', { method: 'POST' }),
 
@@ -208,6 +249,74 @@ export const api = {
    * 返回体里 modeling 的 `submission` 字段这边不取。
    */
   roster: () => request<{ day: string; week: string; students: BoardUser[] }>('/v1/roster'),
+
+  /**
+   * 改额度倍数。服务端封顶 100，这里不预先拦——让服务端说不，前端再抄一份上限，两边就会各自漂
+   */
+  setMultiplier: (email: string, multiplier: number) =>
+    request<void>('/v1/roster/multiplier', { method: 'POST', body: JSON.stringify({ email, multiplier }) }),
+
+  /** 停用 / 启用。只动「停用」那一列：姓名判定的暂停老师解不开，那是管理员的事 */
+  setBlocked: (email: string, blocked: boolean) =>
+    request<void>('/v1/roster/block', { method: 'POST', body: JSON.stringify({ email, blocked }) }),
+
+  /** 现在有效的学校码。老师念给学生：选「在校」时要输 */
+  currentSchoolCodes: () => request<{ codes: { code: string; label: string | null }[] }>('/v1/school-codes/current'),
+
+  // ---- 管理（只有管理员，服务器认 ADMIN_EMAILS）----
+
+  nameReviews: (decided = false) =>
+    request<{ reviews: NameReview[] }>(`/v1/admin/name-reviews${decided ? '?status=decided' : ''}`),
+
+  /** 通过：名字照留，因为名字被暂停的解除。驳回：暂停。重置：清掉名字、解除暂停，让他重填 */
+  decideNameReview: (id: string, action: 'approve' | 'reject' | 'reset') =>
+    request<void>(`/v1/admin/name-reviews/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
+
+  /** 拿同一套规则把已有的名字过一遍，可疑的排进队列。只排队，不暂停 */
+  scanNames: () => request<{ queued: number }>('/v1/admin/name-reviews/scan', { method: 'POST' }),
+
+  emailBlocks: () => request<{ blocks: EmailBlock[] }>('/v1/admin/email-blocks'),
+
+  addEmailBlock: (kind: EmailBlock['kind'], value: string, note?: string) =>
+    request<void>('/v1/admin/email-blocks', {
+      method: 'POST',
+      body: JSON.stringify(note ? { kind, value, note } : { kind, value }),
+    }),
+
+  dropEmailBlock: (kind: EmailBlock['kind'], value: string) =>
+    request<void>(`/v1/admin/email-blocks/${kind}/${encodeURIComponent(value)}`, { method: 'DELETE' }),
+
+  schoolCodes: () => request<{ codes: SchoolCode[] }>('/v1/admin/school-codes'),
+
+  /** 不给码就由服务器生成一个 8 位的 */
+  createSchoolCode: (input: { code?: string; label?: string }) =>
+    request<SchoolCode>('/v1/admin/school-codes', { method: 'POST', body: JSON.stringify(input) }),
+
+  revokeSchoolCode: (code: string) =>
+    request<void>(`/v1/admin/school-codes/${encodeURIComponent(code)}/revoke`, { method: 'POST' }),
+
+  searchUsers: (q: string) => request<{ users: AdminUser[] }>(`/v1/admin/users${query({ q })}`),
+
+  setAiGrant: (id: string, granted: boolean) =>
+    request<AdminUser>(`/v1/admin/users/${encodeURIComponent(id)}/ai-grant`, {
+      method: 'POST',
+      body: JSON.stringify({ granted }),
+    }),
+
+  setSchoolStatus: (id: string, status: SchoolStatus) =>
+    request<AdminUser>(`/v1/admin/users/${encodeURIComponent(id)}/school-status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  setSuspended: (id: string, suspended: boolean) =>
+    request<AdminUser>(`/v1/admin/users/${encodeURIComponent(id)}/suspend`, {
+      method: 'POST',
+      body: JSON.stringify({ suspended }),
+    }),
 
   // ---- 审核队列（teacher）----
 

@@ -22,7 +22,7 @@ import type { AppView } from '@/types'
  * 后者是指南截图的静态目录，路径撞上了 Caddy 会先去找文件。
  */
 
-export const SETTINGS_SECTIONS = ['model', 'profile', 'appearance', 'plugins', 'data', 'roster'] as const
+export const SETTINGS_SECTIONS = ['model', 'profile', 'appearance', 'plugins', 'data', 'roster', 'admin'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export type ModelingPage =

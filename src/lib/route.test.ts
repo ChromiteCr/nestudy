@@ -15,6 +15,7 @@ test('每一页都能写成地址再读回来，而且只有一种写法', () =>
     { view: 'skills' },
     { view: 'settings', section: null },
     { view: 'settings', section: 'data' },
+    { view: 'settings', section: 'admin' },
     // 插件 id 里有要编码的字符
     { view: 'plugin', id: 'time plan/β' },
     { view: 'spaces' },

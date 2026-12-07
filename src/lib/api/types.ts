@@ -24,6 +24,15 @@ export type ErrorCode =
   | 'rate_limited'
   | 'quota_exhausted'
   | 'account_blocked'
+  /** M7：姓名判定或管理员暂停了这个账号。只拿得到 `/v1/me` 和退出 */
+  | 'account_suspended'
+  | 'email_disposable'
+  | 'email_undeliverable'
+  /** 查邮箱域名时 DNS 出了错：不是邮箱不对，过一会儿再试 */
+  | 'email_check_failed'
+  | 'school_code_invalid'
+  /** 校外没开通、或者还没选在校还是校外：免费通道、商店投稿、网页搜索都拦 */
+  | 'relay_not_granted'
   | 'forbidden'
   | 'content_invalid'
   | 'not_found'
@@ -56,13 +65,123 @@ export interface QuotaView {
   resetsAt: number
 }
 
+// ---- 账号资料（M7） ----
+
+export const SCHOOL_STATUSES = ['in_school', 'out_of_school'] as const
+export type SchoolStatus = (typeof SCHOOL_STATUSES)[number]
+
+/** 年级的固定选项，和服务器 `protocol.ts` 的 GRADES 一字不差 */
+export const GRADES = [
+  '小学一年级',
+  '小学二年级',
+  '小学三年级',
+  '小学四年级',
+  '小学五年级',
+  '小学六年级',
+  '初一',
+  '初二',
+  '初三',
+  '高一',
+  '高二',
+  '高三',
+  '大一',
+  '大二',
+  '大三',
+  '大四',
+  '研究生',
+  '其他',
+] as const
+
+export type ProfileField = 'name' | 'schoolStatus' | 'grade' | 'className'
+
 export interface MeView {
   id: string
   email: string
-  /** 自己填的，没填就是 null。不从邮箱前缀猜——猜出来的名字比留空更让人想去改 */
+  /** 真实姓名。没填就是 null。不从邮箱前缀猜——猜出来的名字比留空更让人想去改 */
   name: string | null
   role: 'student' | 'teacher'
   quota: QuotaView
+  /*
+    下面几项是 M7 加的。**都按可能没有来读**：前端先于服务器上线的那一会儿，
+    少一个字段不能让整页白掉——读成「没缺什么、没暂停」，等服务器跟上
+  */
+  className?: string | null
+  /** null = 还没选（学栖新注册的账号） */
+  schoolStatus?: SchoolStatus | null
+  grade?: string | null
+  /** 资料还缺哪几样。**服务器说了算**，前端照它弹资料门，不自己再判一遍 */
+  profileMissing?: ProfileField[]
+  suspended?: boolean
+  /** `name`：姓名判定；`admin`：管理员手动 */
+  suspendedReason?: string | null
+  admin?: boolean
+  /** 能不能走免费通道。校外没开通、还没选的都是 false；自带 Key 不看这个 */
+  relayAllowed?: boolean
+}
+
+/**
+ * 改资料。和服务器的新约定一致：**带 schoolStatus**。
+ * 不带的那种是旧站的老约定，在那条路上名字判出驳回只排审核、不暂停——提醒的话就对不上了
+ */
+export interface ProfileInput {
+  name: string
+  schoolStatus: SchoolStatus
+  grade?: string
+  className?: string
+  schoolCode?: string
+}
+
+export type NameVerdict = { verdict: 'pass' } | { verdict: 'reject' | 'doubt'; reason: string }
+
+// ---- 管理（M7，只有管理员） ----
+
+export interface NameReview {
+  id: string
+  userId: string
+  email: string
+  /** 判的是哪一个名字 */
+  name: string
+  /** 这个人现在的名字。他后来改过的话和 `name` 不一样 */
+  currentName: string | null
+  verdict: 'reject' | 'doubt'
+  reason: string
+  source: 'profile' | 'scan'
+  status: 'pending' | 'approved' | 'rejected' | 'reset'
+  className: string | null
+  grade: string | null
+  schoolStatus: SchoolStatus | null
+  suspended: boolean
+  createdAt: number
+  decidedAt: number | null
+}
+
+export interface EmailBlock {
+  kind: 'domain' | 'mx'
+  value: string
+  note: string | null
+  createdAt: number
+}
+
+export interface SchoolCode {
+  code: string
+  label: string | null
+  createdAt: number
+  revokedAt: number | null
+}
+
+export interface AdminUser {
+  id: string
+  email: string
+  name: string | null
+  role: 'student' | 'teacher'
+  className: string | null
+  grade: string | null
+  schoolStatus: SchoolStatus | null
+  suspended: boolean
+  suspendedReason: string | null
+  aiGranted: boolean
+  admin: boolean
+  createdAt: number
 }
 
 /**
@@ -90,6 +209,15 @@ export interface BoardUser {
   callsToday: number
   /** 今天（UTC+8）的 prompt + completion token */
   tokensToday: number
+  /** 本周（UTC+8，周一起）加权后的 token，和额度同一个口径 */
+  tokensThisWeek: number
+  /* 以下是 M7 起的。老服务器没有，按没有读 */
+  className?: string | null
+  schoolStatus?: SchoolStatus | null
+  grade?: string | null
+  suspended?: boolean
+  /** 校外账号由管理员开通了免费通道 */
+  aiGranted?: boolean
 }
 
 export interface BoardView {

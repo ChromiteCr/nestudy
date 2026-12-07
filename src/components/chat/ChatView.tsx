@@ -40,7 +40,15 @@ export function ChatView({ onOpenSettings }: ChatViewProps) {
    */
   const needsKey = useSettingsStore((s) => s.modelConfig.tier === 'custom' && !s.modelConfig.apiKey)
   const signedIn = useAccountStore((s) => s.hasToken)
-  const ready = signedIn && !needsKey
+  /**
+   * 免费通道没给他开（M7）：不在校、管理员也没单独开通。
+   * 只认服务器明说的 false——字段缺着（服务器还是旧版）、断网问不到 `me`，都按开着算，
+   * 真被拦了 relay 自己会回一句 `relay_not_granted`
+   */
+  const onFree = useSettingsStore((s) => s.modelConfig.tier === 'free')
+  const notGranted = useAccountStore((s) => s.me?.relayAllowed === false)
+  const freeClosed = onFree && notGranted
+  const ready = signedIn && !needsKey && !freeClosed
   const scrollRef = useRef<HTMLDivElement>(null)
   /** 他是不是正贴着底看。滚到上面读旧消息时，任何新东西都不该把他拽走 */
   const atBottomRef = useRef(true)
@@ -135,11 +143,13 @@ export function ChatView({ onOpenSettings }: ChatViewProps) {
                     ? '说说你现在最想解决的事？'
                     : !signedIn
                       ? '先去设置里登录，用邮箱收个验证码就行。'
-                      : '先在设置里填一个模型 API Key，然后我们开始。'}
+                      : freeClosed
+                        ? '免费通道还没给你开：不在校的账号要管理员开通。可以先在设置里改用自带 Key。'
+                        : '先在设置里填一个模型 API Key，然后我们开始。'}
                 </p>
                 {!ready && (
                   <Button size="sm" onClick={() => onOpenSettings(signedIn ? 'model' : 'profile')}>
-                    {!signedIn ? '去登录' : '去设置 API Key'}
+                    {!signedIn ? '去登录' : freeClosed ? '去设置' : '去设置 API Key'}
                   </Button>
                 )}
               </div>
