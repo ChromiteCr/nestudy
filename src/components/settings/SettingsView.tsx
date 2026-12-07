@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { toast } from 'sonner'
 import { Blocks, ClipboardList, Cpu, Database, Download, GraduationCap, Palette, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,11 +18,10 @@ import { RosterPanel } from './RosterPanel'
 import { AccountSection } from './AccountPanel'
 import { PluginManagerPanel } from '@/components/plugins/PluginManagerPanel'
 import { cn } from '@/lib/utils'
-
-export type SettingsCategory = 'model' | 'profile' | 'appearance' | 'plugins' | 'data' | 'roster'
+import type { SettingsSection } from '@/lib/route'
 
 interface CategoryDef {
-  key: SettingsCategory
+  key: SettingsSection
   label: string
   icon: typeof Cpu
   /** 只有老师看得见。**真正的边界在服务器**（`/v1/roster` 认 role），这里少画一项只是别去撩拨 */
@@ -50,18 +49,27 @@ const CATEGORIES: CategoryDef[] = [
 ]
 
 interface SettingsViewProps {
-  initialCategory?: SettingsCategory
+  /** 地址里的分类（`/settings/data`）。null = 没指定，看「模型」 */
+  section: SettingsSection | null
+  onSectionChange: (section: SettingsSection) => void
 }
 
-/** 设置是三导航之一的独立视图，不再套 Dialog——对话框里再开对话框是上一版的结构债 */
-export function SettingsView({ initialCategory = 'model' }: SettingsViewProps) {
-  const [category, setCategory] = useState<SettingsCategory>(initialCategory)
+/**
+ * 设置是三导航之一的独立视图，不再套 Dialog——对话框里再开对话框是上一版的结构债。
+ *
+ * 分类跟着地址走（S17）：刷新停在原来的分类，「去登录」这种按钮能直接把人送到对的那一类
+ */
+export function SettingsView({ section, onSectionChange }: SettingsViewProps) {
   const isTeacher = useAccountStore((s) => s.me?.role === 'teacher')
   const categories = CATEGORIES.filter((c) => !c.teacherOnly || isTeacher)
+  const category = section ?? 'model'
   /*
     退出登录、或者换成学生账号之后，本来停在「名单」上的人要被送回去——
     否则他会停在一个已经取不到数据的分类上，看到的是一句 403 错误，
     像是坏了而不是「你不该看这个」。
+
+    **只改画出来的，不改地址**：老师刷新 `/settings/roster` 的那一刻账号还没问回来，
+    这时把地址改成「模型」，账号问回来之后他就回不到名单了
   */
   const active = categories.some((c) => c.key === category) ? category : 'model'
 
@@ -77,7 +85,7 @@ export function SettingsView({ initialCategory = 'model' }: SettingsViewProps) {
             <button
               key={c.key}
               type="button"
-              onClick={() => setCategory(c.key)}
+              onClick={() => onSectionChange(c.key)}
               className={cn(
                 'flex shrink-0 items-center gap-2 rounded-sm px-2.5 py-1.5 text-sm transition-colors',
                 active === c.key

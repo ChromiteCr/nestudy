@@ -1,6 +1,6 @@
 # 学栖 nestudy
 
-![version](https://img.shields.io/badge/version-S16b4-blue)
+![version](https://img.shields.io/badge/version-S17-blue)
 ![license](https://img.shields.io/github/license/ChromiteCr/nestudy)
 ![last commit](https://img.shields.io/github/last-commit/ChromiteCr/nestudy)
 ![commit activity](https://img.shields.io/github/commit-activity/m/ChromiteCr/nestudy)
@@ -71,6 +71,7 @@ Vite · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Zustand · Dex
 
 | 版本 | 日期 | 变更内容 | 类型 |
 |------|------|----------|------|
+| S17 | 2026-12-07 | **进入 S17 阶段：合并 nes modeling（服务端在 modeling 仓库，M7 起）。本版先把地址立起来：看哪一页由地址推出来，刷新停在原地，链接发得出去。** ① **路由**：`lib/route.ts` 只做字符串（地址 ↔ 页面，互逆，同一页只有一种写法），`stores/routeStore.ts` 管前进后退和地址栏。路径：`/`（聊天）、`/canvas`、`/board`、`/skills`、`/settings/<分类>`、`/plugin/<id>`；合并要用的 `/spaces`、`/modeling/…`（课、指南、教程、组队、老师）、`/papers/<id>`、分享 `/s/<token>`、加入 `/j/<token>` 也已写进规则，nes modeling 旧的 `?guide=`、`?tutorial=&part=` 链接任何路径上带着都认、落到 modeling 空间对应的页。这些页在 S17b–S17d 接上，**之前一律回聊天，地址栏同时换成 `/`**：地址栏不该写着论文、页面却是聊天。认不出来的地址、多余的斜杠、断了半截的编码也都回聊天并理顺地址。② **设置分类进了地址**：切分类用 replace，「后退」直接离开设置；再点一下导轨上的「设置」停在原来的分类。聊天页的「去登录」现在直接打开账号所在的「档案」（以前落在「模型」，要自己再找）。非老师打开 `/settings/roster` 显示「模型」但**不改地址**：老师刷新那一刻账号还没问回来，改了地址他就回不到名单了。③ **每一页外面加了一层 `LazyBoundary`**（取自 nes modeling 的 M6d1）：一页出错只在那一页说清楚，导轨照常能用，不再整站白屏；后面懒加载的 modeling 空间、论文页下载失败时也由它接住。④ **认出 nes modeling 的备份并拒绝**：它的版本号是 1、也带对话，能混过原来只查版本号和两个数组的检查，而这里的导入是覆盖式的。认法是它每一份都带 `assignments`，学栖从来没有这个字段（不看文件名）。⑤ 顺手修：`index.html` 的图标写的是相对路径 `./favicon.svg`，有了 `/settings/data` 这种多级地址之后会去要 `/settings/favicon.svg`、拿回一页 HTML，改成 `/favicon.svg`。`plugins/registry.ts` 里「第一个真插件是 S17 的时间规划」改成如实说暂缓。⑥ **验证**：新增 5 个测试（地址往返与唯一写法、旧链接、分享与加入 token、认不出来回聊天，备份认法 1 个），共 9 个全过；构建通过，主包 1,425 kB（上限 1.5 MB）；lint 只有原有的 3 条 UI 文件警告。浏览器里点过：「去登录」→ `/settings/profile`、切分类不叠历史、后退回聊天、直接打开 `/board` 和刷新、乱写的地址和旧 `?guide=` 链接回 `/`、不存在的插件回 `/`、拿 nes modeling 形状的备份去导入被拒，控制台无报错 | milestone |
 | S16b4 | 2026-12-07 | **修：第二次压缩丢掉第一次的摘要**。回放只认最近一次压缩，新摘要一生效，上一份就不再送给模型；而生成新摘要时只给了这次要压掉的那段对话，没给上一份摘要——第一次压缩记下的事（目标学校、分数、答应过要做的）在第二次压缩之后整个消失，不报错，只是模型突然忘了。改成把上一份摘要以「【上一次的摘要】」放在前面一起交给模型，提示词要求合并成一份、旧要点逐条保留。自动压缩和 `/compact` 走的是同一个函数，一处改两处好。加 1 个测试（拿修之前的代码跑会挂） | fix |
 | S16b3 | 2026-12-07 | **修：导入备份后看板、提醒、模型设置不刷新**。备份里有看板和小组件，导入后的重载清单却只有聊天、事项、技能三家，看板要刷新页面才看得到；提醒条也还是导入前那份档案算出来的。补上看板重载，提醒照开屏的顺序等事项载完再算。顺带补了同一类的第四处：导入会改写模型配置，内存里那份却没跟着变，下一次改设置就把旧的写回库里，导入的配置悄悄没了。验过：导入一份带看板、三天后考试、另一种模型通道的备份，不刷新页面，看板多出那一页、提醒条出现「还有 3 天」、通道当场切过去 | fix |
 | S16b2 | 2026-12-07 | **修：粘贴导入在免费通道用不了**。解析器自己 new 一个 OpenAI 客户端、先查 API Key，绕开了 `resolveProvider`——用免费额度的人一点「AI 解析」就是「请先在设置中填写 API Key」，而那条通道根本不要 Key。改成和聊天同一条通道：`resolveProvider` + `streamChat` 带上 propose_events，收 `tool_calls` 事件，再交给原来的 `parseEventsArgs`。自带 Key 没填时仍提示填 Key；免费通道没登录时报「要先登录」 | fix |

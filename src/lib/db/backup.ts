@@ -2,6 +2,7 @@ import { db } from './index'
 import { getSettings } from './repositories'
 import { getProfile } from './profile'
 import { migrateLegacyTables, type MigratedTables } from './migrate-v6'
+import { bundleKind } from './bundle'
 import type { ExportBundle } from '@/types'
 
 const EXPORT_VERSION = 10
@@ -90,6 +91,12 @@ function resolveTables(bundle: ExportBundle): MigratedTables {
 
 /** 从备份 JSON 恢复（覆盖式导入；apiKey 保留本机现有值；v1 备份无 profile/事项按空处理） */
 export async function importAll(bundle: ExportBundle): Promise<void> {
+  // 先认是谁的备份：nes modeling 的备份能混过下面那两条检查，而这里的导入是覆盖式的（见 bundle.ts）
+  const kind = bundleKind(bundle)
+  if (kind === 'modeling') {
+    throw new Error('这是 nes modeling 的备份，不能导进学栖：导进来会覆盖这台设备上学栖的全部数据。')
+  }
+  if (kind === 'unknown') throw new Error('备份文件格式不正确')
   if (bundle.version < 1 || bundle.version > EXPORT_VERSION) {
     throw new Error(`不支持的备份版本：${bundle.version}`)
   }

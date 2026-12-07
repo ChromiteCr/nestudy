@@ -11,6 +11,7 @@ import { MessageBubble } from './MessageBubble'
 import { ReminderStrip } from './ReminderStrip'
 import { useReminderStore } from '@/stores/reminderStore'
 import { ThinkingIndicator } from './ThinkingIndicator'
+import type { SettingsSection } from '@/lib/route'
 
 /** 到达时间差在这个窗口内的算同一批（一轮里的并发工具调用） */
 const APPEAR_BATCH_WINDOW_MS = 400
@@ -18,7 +19,8 @@ const APPEAR_BATCH_WINDOW_MS = 400
 const APPEAR_STAGGER_MS = 110
 
 interface ChatViewProps {
-  onOpenSettings: () => void
+  /** 去设置的哪一类：没登录去「档案」（账号在那一页），登录了去「模型」填 Key */
+  onOpenSettings: (section: SettingsSection) => void
 }
 
 export function ChatView({ onOpenSettings }: ChatViewProps) {
@@ -136,7 +138,7 @@ export function ChatView({ onOpenSettings }: ChatViewProps) {
                       : '先在设置里填一个模型 API Key，然后我们开始。'}
                 </p>
                 {!ready && (
-                  <Button size="sm" onClick={onOpenSettings}>
+                  <Button size="sm" onClick={() => onOpenSettings(signedIn ? 'model' : 'profile')}>
                     {!signedIn ? '去登录' : '去设置 API Key'}
                   </Button>
                 )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Sidebar } from '@/components/layout/Sidebar'
@@ -16,11 +16,39 @@ import { useBoardStore } from '@/stores/boardStore'
 import { SkillsView } from '@/components/skills/SkillsView'
 import { PluginView } from '@/components/plugins/PluginView'
 import { BoardView } from '@/components/board/BoardView'
+import { LazyBoundary } from '@/components/layout/LazyBoundary'
+import { startRouter, useRouteStore } from '@/stores/routeStore'
+import { CHAT_ROUTE, routeOf, viewOf, type Route, type SettingsSection } from '@/lib/route'
+import { getPlugin } from '@/plugins/registry'
 import type { AppView } from '@/types'
 
+/** 出错时提示里说的是哪一页 */
+function pageName(route: Route): string {
+  switch (route.view) {
+    case 'chat':
+      return '聊天'
+    case 'canvas':
+      return '画板'
+    case 'board':
+      return '看板'
+    case 'skills':
+      return '技能'
+    case 'settings':
+      return '设置'
+    case 'plugin':
+      return getPlugin(route.id)?.name ?? '插件'
+    default:
+      return '这一页'
+  }
+}
+
 export default function App() {
-  const [view, setView] = useState<AppView>('chat')
+  // 看哪一页由地址推出来（S17）：刷新停在原地，链接发得出去。规则在 lib/route.ts
+  const route = useRouteStore((s) => s.route)
+  const navigate = useRouteStore((s) => s.navigate)
   const settingsLoaded = useSettingsStore((s) => s.loaded)
+
+  useEffect(() => startRouter(), [])
 
   useEffect(() => {
     // 申请持久化存储资格，降低浏览器在磁盘紧张时自动清除 IndexedDB/OPFS 的风险
@@ -47,18 +75,35 @@ export default function App() {
 
   if (!settingsLoaded) return null
 
+  const view = viewOf(route)
+  // 点的就是现在这一格就不动：设置页停在哪个分类，再点一下「设置」还在那个分类
+  const go = (next: AppView) => {
+    if (next !== view) navigate(routeOf(next))
+  }
+  const toChat = () => navigate(CHAT_ROUTE)
+  const openSettings = (section: SettingsSection) => navigate({ view: 'settings', section })
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex h-dvh bg-background text-foreground">
-        <Sidebar view={view} onViewChange={setView} />
-        {view === 'chat' && <ChatView onOpenSettings={() => setView('settings')} />}
-        {view === 'canvas' && <CanvasView />}
-        {view === 'board' && <BoardView onOpenChat={() => setView('chat')} />}
-        {view === 'skills' && <SkillsView onOpenChat={() => setView('chat')} />}
-        {view === 'settings' && <SettingsView />}
-        {view.startsWith('plugin:') && (
-          <PluginView id={view.slice('plugin:'.length)} onLeave={() => setView('chat')} />
-        )}
+        <Sidebar view={view} onViewChange={go} />
+        {/* key 跟着页面走、不跟着设置的分类走：换一页就是新的一层，前一页的错不带过去 */}
+        <LazyBoundary key={view ?? route.view} what={pageName(route)}>
+          {route.view === 'chat' && <ChatView onOpenSettings={openSettings} />}
+          {route.view === 'canvas' && <CanvasView />}
+          {route.view === 'board' && <BoardView onOpenChat={toChat} />}
+          {route.view === 'skills' && <SkillsView onOpenChat={toChat} />}
+          {route.view === 'settings' && (
+            <SettingsView
+              section={route.section}
+              onSectionChange={(section) => navigate({ view: 'settings', section }, { replace: true })}
+            />
+          )}
+          {/* 插件被关掉了就退回对话，用 replace：「后退」不该再走回一个已经没有的插件 */}
+          {route.view === 'plugin' && (
+            <PluginView id={route.id} onLeave={() => navigate(CHAT_ROUTE, { replace: true })} />
+          )}
+        </LazyBoundary>
       </div>
       <Toaster position="top-center" />
     </TooltipProvider>

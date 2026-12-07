@@ -14,7 +14,8 @@ import type { AppView } from '@/types'
 import { Logo } from './Logo'
 
 interface SidebarProps {
-  view: AppView
+  /** null：当前这一页在导轨上没有格子（比如从链接打开的页），哪一格都不亮 */
+  view: AppView | null
   onViewChange: (view: AppView) => void
 }
 
