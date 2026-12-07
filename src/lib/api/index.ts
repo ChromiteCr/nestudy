@@ -1,4 +1,5 @@
 import type {
+  AdminSpace,
   AdminUser,
   BoardUser,
   EmailBlock,
@@ -6,6 +7,7 @@ import type {
   MeView,
   NameReview,
   NameVerdict,
+  PlaygroundResult,
   ProfileInput,
   PublishResult,
   QuotaView,
@@ -15,6 +17,10 @@ import type {
   SkillPage,
   SkillQueueItem,
   SkillSubmissionView,
+  SpacePolicy,
+  SpaceStatus,
+  SpaceView,
+  VisibilityOverride,
   WebFetchResponse,
   WebSearchResponse,
 } from './types'
@@ -251,9 +257,10 @@ export const api = {
   roster: () => request<{ day: string; week: string; students: BoardUser[] }>('/v1/roster'),
 
   /**
-   * 改额度倍数。服务端封顶 100，这里不预先拦——让服务端说不，前端再抄一份上限，两边就会各自漂
+   * 手改额度倍数；null = 恢复按规则（M7a）。服务端封顶 100，这里不预先拦——让服务端说不，
+   * 前端再抄一份上限，两边就会各自漂
    */
-  setMultiplier: (email: string, multiplier: number) =>
+  setMultiplier: (email: string, multiplier: number | null) =>
     request<void>('/v1/roster/multiplier', { method: 'POST', body: JSON.stringify({ email, multiplier }) }),
 
   /** 停用 / 启用。只动「停用」那一列：姓名判定的暂停老师解不开，那是管理员的事 */
@@ -316,6 +323,43 @@ export const api = {
     request<AdminUser>(`/v1/admin/users/${encodeURIComponent(id)}/suspend`, {
       method: 'POST',
       body: JSON.stringify({ suspended }),
+    }),
+
+  adminSpaces: () => request<{ spaces: AdminSpace[] }>('/v1/admin/spaces'),
+
+  /** 改加入方式和状态。切到「凭邀请码」没给码就沿用原来的；切走就清掉 */
+  updateSpace: (id: string, input: { policy: SpacePolicy; status: SpaceStatus; inviteCode?: string | null }) =>
+    request<AdminSpace>(`/v1/admin/spaces/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+
+  // ---- 学习空间（M7a）----
+
+  spaces: () => request<{ spaces: SpaceView[] }>('/v1/spaces'),
+
+  /** 报名。回来的 `member` 为真就是进去了，`pending` 为真是在等老师批 */
+  joinSpace: (id: string, code?: string) =>
+    request<{ space: SpaceView }>(`/v1/spaces/${encodeURIComponent(id)}/join`, {
+      method: 'POST',
+      body: JSON.stringify(code ? { code } : {}),
+    }),
+
+  /** 退出，或者撤回还没批的申请 */
+  leaveSpace: (id: string) =>
+    request<{ space: SpaceView }>(`/v1/spaces/${encodeURIComponent(id)}/leave`, { method: 'POST' }),
+
+  // ---- modeling 空间的课程与教程（S17b）----
+
+  /**
+   * 课程开放时间：老师改过的那些，加服务器的当前时刻。开放时间靠本机时钟判的话，
+   * 系统时间设错的人会看到下一周的内容；前端拿 `now` 算一个偏移量，之后一律用「本机时间 + 偏移」
+   */
+  lessonVisibility: () =>
+    request<{ now: number; overrides: VisibilityOverride[] }>('/v1/lessons/visibility'),
+
+  /** 教程练习框：编一小段 LaTeX，要登录 */
+  compilePlayground: (job: { main: string; bib: string | null; engine?: 'xelatex' | 'pdflatex' }) =>
+    request<PlaygroundResult>('/v1/playground/compile', {
+      method: 'POST',
+      body: JSON.stringify({ engine: job.engine ?? 'xelatex', main: job.main, bib: job.bib }),
     }),
 
   // ---- 审核队列（teacher）----

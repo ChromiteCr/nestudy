@@ -1,0 +1,116 @@
+{
+  "id": "himcm-registration",
+  "title": "HiMCM / MidMCM 报名流程",
+  "summary": "从购买参赛名额、付款，到注册指导老师账号、建队取得队号、填写队员、选题、打印 Summary Sheet 的完整流程。全程在 COMAP 官网英文界面完成，由指导老师操作。",
+  "audience": "advisor",
+  "updatedAt": "2026-10-26",
+  "order": 1,
+  "source": {
+    "label": "COMAP 官方《HiMCM/MidMCM: Registration Walk Through》及竞赛官网",
+    "url": "https://www.himcmcontest.org"
+  },
+  "facts": [
+    { "label": "报名主体", "value": "本校教职员（指导老师）。学生不得担任 advisor；指导老师不限于数学学科" },
+    { "label": "报名费", "value": "每队 100 美元，缴费后不予退还。仅支持在官网以 PayPal 账户或信用卡 / 借记卡支付" },
+    { "label": "每队人数", "value": "不超过 4 人，须为同校学生" },
+    { "label": "报名队数", "value": "每校不限，每位指导老师可带多队；每支队伍均须单独完成一次报名" },
+    { "label": "队号", "value": "每支队伍由系统分配唯一 Team Control Number，不得共用或互换" },
+    { "label": "MidMCM 年龄", "value": "开赛时全体队员须在 14 周岁半及以下；有一人超龄，该队只能报名 HiMCM" },
+    { "label": "家长同意书", "value": "确认条款即视为已取得每位队员家长 / 监护人的许可，请提前收齐" },
+    { "label": "咨询渠道", "value": "报名过程中遇到问题，发送邮件至 himcm@comap.org" }
+  ],
+  "steps": [
+    {
+      "title": "1. 在官网购买参赛名额",
+      "body": "进入竞赛官网报名页，在 Quantity 下拉框中选择报名队数，页面按每队 100 美元计算总价。右侧选择支付方式：使用 PayPal 账户点击黄色 PayPal 按钮；使用信用卡 / 借记卡点击 Debit or Credit。",
+      "note": "只购买确定参赛的队数，费用缴纳后不予退还。",
+      "image": "/guides/himcm-registration/p2-1.png",
+      "imageAlt": "官网购买页：左侧为 2024 HiMCM/MidMCM、Quantity 下拉框与 Total 100.00 USD，右侧为 PayPal、Venmo、Pay Later、Debit or Credit 四个支付入口"
+    },
+    {
+      "title": "2. 完成支付",
+      "body": "使用 PayPal 账户：填写邮箱或手机号，点击 Next 后按提示登录并付款。使用银行卡：点击 Pay with Debit or Credit Card，依次填写卡号、有效期、CSC、账单地址与邮箱，点击 Pay Now。国内双币信用卡一般可用；若支付被拒，多为银行限制境外交易，请联系发卡行开通后重试。",
+      "image": "/guides/himcm-registration/p2-3.png",
+      "imageAlt": "PayPal 支付页：上方填写 Email or mobile number 并点击 Next 使用账户支付，下方 Pay with Debit or Credit Card 为银行卡支付入口"
+    },
+    {
+      "title": "3. 保存 PayPal 收据号",
+      "body": "支付成功页面会显示 Receipt number（形如 4147642012863986），下一步注册指导老师账号时须填写该号码。请将此页打印或截图保存，它同时是交易凭证。保存后点击 Return to Merchant 返回 COMAP，进入指导老师注册页面。",
+      "note": "此处最易出错：若关闭页面且未记录收据号，需到 PayPal 交易记录中重新查找。",
+      "image": "/guides/himcm-registration/p3-3.png",
+      "imageAlt": "PayPal 支付成功页：显示 You paid $100.00 USD，Purchase details 中的 Receipt number 以红色标出，底部为 Return to Merchant 按钮"
+    },
+    {
+      "title": "4. 注册指导老师（Advisor）账号",
+      "body": "填写 Advisor Registration 表单：姓名、学校（Institution）、院系、地址、城市、省份、邮编、国家、联系电话、邮箱与密码，全部使用英文字符填写；PayPal order number 一栏填写上一步的收据号。提交后页面会列出所填信息供核对，无误点击 Yes，需修改点击 No。",
+      "note": "邮箱须为常用邮箱：确认信、赛前通知与成绩均发送至此，整个赛季须保持有效。",
+      "image": "/guides/himcm-registration/p3-1.png",
+      "imageAlt": "Advisor Registration 表单：Advisor Name、Institution、Department、Address、City、State/Province、Postal Code、Country/Region、Office Phone、Advisor Cell Phone、PayPal order number、Email、Password、Confirm Password，底部为 Submit"
+    },
+    {
+      "title": "5. 确认条款并验证邮箱",
+      "body": "勾选页面上的三项声明：遵守竞赛规则、在 14 天赛期之外不与队外人员讨论赛题、已取得每位队员家长 / 监护人的许可（含公布获奖学生姓名）。点击 Yes, I Agree。随后邮箱会收到验证邮件，点击其中的 Click Here To Confirm Your Email Address 完成验证，未完成验证的账号无法登录。",
+      "note": "家长同意书须在此步之前收齐，官方表格见 COMAP 网站的 parental permission 页面。",
+      "image": "/guides/himcm-registration/p4-1.png",
+      "imageAlt": "条款确认页：三项 I affirm 声明（遵守规则、不违反 14 天赛期限制、不与队外人员讨论），底部为 Yes, I Agree 按钮"
+    },
+    {
+      "title": "6. 登录并建队，取得队号",
+      "body": "使用注册邮箱与密码登录，进入 Advisor 首页。先在 HiMCM / MidMCM 中选择该队参加的比赛，再点击 Register a New Team。系统随即分配该队的 Team Control Number（队号），请记录保存——论文每页页眉与摘要页均须使用。需报名多支队伍时，在本页重复此操作。",
+      "image": "/guides/himcm-registration/p4-4.png",
+      "imageAlt": "Advisor 首页：显示 Advisor ID、Name 与 Email，提示当前没有已注册队伍，下方为 Register a New Team 按钮及 HiMCM / MidMCM 单选"
+    },
+    {
+      "title": "7. 填写队员信息",
+      "body": "点击 Enter/Edit Data for Team #（队号）进入该队页面，再点击 Enter/Edit Team Members，逐行填写每位队员的姓名、年龄、性别与预计高中毕业年份，邮箱可选填，最多 4 人，完成后点击 Submit Changes。队员信息可稍后补填，但开赛之后不得修改。",
+      "note": "姓名使用英文拼写，须与论文及获奖名单所用保持一致。",
+      "image": "/guides/himcm-registration/p5-4.png",
+      "imageAlt": "队员录入表：四行 Student Name、Age、Gender、expected high school graduation year 与 Email（optional），底部为 Submit Changes"
+    },
+    {
+      "title": "8. 题目发布后提交选题",
+      "body": "赛题发布后，回到该队页面点击 Choose/Change Problem Selection，勾选所选题目并点击 Submit Choice。HiMCM 队伍只能选择 A 或 B；MidMCM 队伍可选择 C，也可选择 HiMCM 的 A 或 B。选题在赛期内可修改——开赛后不得更换队员，但允许更改选题。",
+      "image": "/guides/himcm-registration/p6-1.png",
+      "imageAlt": "HiMCM 选题页：显示 Team Control Number 与 Contest，提供 A、B 两个单选项，底部为 Submit Choice"
+    },
+    {
+      "title": "9. 打印 Summary Sheet",
+      "body": "在填写至少一名队员并完成选题后，队伍页面会出现 Print Team Summary Sheet。点击即可下载已预填队号与题号的摘要页，用作论文第 1 页。也可下载通用 Word 版自行填写，但队号与题号须与系统记录一致。",
+      "note": "无论使用哪一版本，指导老师仍须在 Advisor 页面提交该队选题——下载摘要页不等同于完成选题。",
+      "image": "/guides/himcm-registration/p6-3.png",
+      "imageAlt": "完成选题后的队伍页面：显示 Team Control Number 11482、Contest HiMCM、Problem Selected B，按钮区新增 Print Team Summary Sheet"
+    },
+    {
+      "title": "10. 返回首页核对全部队伍",
+      "body": "点击 Return to Advisor Home Page 查看名下全部队伍，逐队核对队号、所报比赛、选题与队员信息。该页面可随时返回以新增队伍或修改信息。建议开赛前再核对一遍，确认每队队员均已填写，且队号已告知全体队员。",
+      "image": "/guides/himcm-registration/p7-1.png",
+      "imageAlt": "已注册 3 支队伍的 Advisor 首页：每队一行 Enter/Edit Data 与 Delete Team 按钮，下方可继续 Register a New Team"
+    }
+  ],
+  "faq": [
+    {
+      "q": "学生可以自行报名吗？",
+      "a": "不可以。报名、建队与选题均在指导老师账号下完成，指导老师须为本校教职员。学生需向老师提供英文姓名、年龄与预计毕业年份，并记住本队队号。"
+    },
+    {
+      "q": "两支队伍可以共用一个队号吗？",
+      "a": "不可以。每支队伍必须使用各自的 Team Control Number，共用将无法正常参赛。"
+    },
+    {
+      "q": "开赛后还能修改队员或选题吗？",
+      "a": "队员不可修改；选题可以修改，在 Advisor 页面点击 Choose/Change Problem Selection 重新提交即可。"
+    },
+    {
+      "q": "报名费可以退吗？",
+      "a": "不予退还，因此只购买确定参赛的队数。"
+    },
+    {
+      "q": "一位指导老师可以带几支队伍？",
+      "a": "不限。每支队伍均须单独执行 Register a New Team，并分别填写队员与提交选题。"
+    },
+    {
+      "q": "报名过程中遇到问题如何处理？",
+      "a": "发送邮件至 himcm@comap.org 说明情况，并附上队号或 PayPal 收据号。"
+    }
+  ]
+}

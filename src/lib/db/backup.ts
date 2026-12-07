@@ -5,7 +5,7 @@ import { migrateLegacyTables, type MigratedTables } from './migrate-v6'
 import { bundleKind } from './bundle'
 import type { ExportBundle } from '@/types'
 
-const EXPORT_VERSION = 10
+const EXPORT_VERSION = 11
 
 /** 导出全部本地数据为 JSON（剥离 apiKey，避免备份文件泄露密钥） */
 export async function exportAll(): Promise<ExportBundle> {
@@ -23,6 +23,7 @@ export async function exportAll(): Promise<ExportBundle> {
     userSkills,
     boards,
     widgets,
+    lessonProgress,
   ] = await Promise.all([
     db.conversations.toArray(),
     db.messages.toArray(),
@@ -37,6 +38,7 @@ export async function exportAll(): Promise<ExportBundle> {
     db.userSkills.toArray(),
     db.boards.toArray(),
     db.widgets.toArray(),
+    db.lessonProgress.toArray(),
   ])
   const { apiKey: _apiKey, ...safeModelConfig } = settings.modelConfig
   return {
@@ -54,6 +56,7 @@ export async function exportAll(): Promise<ExportBundle> {
     userSkills,
     boards,
     widgets,
+    lessonProgress,
     settings: { ...settings, modelConfig: safeModelConfig },
   }
 }
@@ -94,7 +97,9 @@ export async function importAll(bundle: ExportBundle): Promise<void> {
   // 先认是谁的备份：nes modeling 的备份能混过下面那两条检查，而这里的导入是覆盖式的（见 bundle.ts）
   const kind = bundleKind(bundle)
   if (kind === 'modeling') {
-    throw new Error('这是 nes modeling 的备份，不能导进学栖：导进来会覆盖这台设备上学栖的全部数据。')
+    throw new Error(
+      '这是 nes modeling 的备份，不能在这里导入：这里的导入会覆盖这台设备上学栖的全部数据。要带课程进度，去 modeling 空间里「从旧版带进度」。',
+    )
   }
   if (kind === 'unknown') throw new Error('备份文件格式不正确')
   if (bundle.version < 1 || bundle.version > EXPORT_VERSION) {
@@ -121,6 +126,7 @@ export async function importAll(bundle: ExportBundle): Promise<void> {
       db.userSkills,
       db.boards,
       db.widgets,
+      db.lessonProgress,
     ],
     async () => {
       await Promise.all([
@@ -161,6 +167,11 @@ export async function importAll(bundle: ExportBundle): Promise<void> {
         if (bundle.widgets?.length) {
           await db.widgets.bulkAdd(bundle.widgets.map((w) => ({ ...w, paused: 'imported' as const })))
         }
+      }
+      // 课程进度（v11）同样是显式带了才覆盖：v10 及以前的备份里没有它，导一份旧备份不该把进度清空
+      if (bundle.lessonProgress) {
+        await db.lessonProgress.clear()
+        if (bundle.lessonProgress.length) await db.lessonProgress.bulkAdd(bundle.lessonProgress)
       }
       if (bundle.skillRuns?.length) await db.skillRuns.bulkAdd(bundle.skillRuns)
       // v6 备份里没有 skillRuns：把旧的 usedSkillIds 补成运行记录，与 Dexie v7 升级同一口径

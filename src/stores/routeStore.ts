@@ -9,10 +9,19 @@ import { CHAT_ROUTE, formatRoute, parseRoute, type Route } from '@/lib/route'
  */
 
 /**
- * 这一版画得出来的视图。空间、modeling、论文、分享与加入链接在 S17b–S17d 接上，
- * 之前一律回对话——不然地址栏写着论文、页面却是对话
+ * 这一版画得出来的视图。论文、分享与加入链接在 S17d 接上，之前一律回对话——
+ * 不然地址栏写着论文、页面却是对话。空间与 modeling 在 S17b 接上
  */
-const BUILT: ReadonlySet<Route['view']> = new Set(['chat', 'canvas', 'board', 'skills', 'settings', 'plugin'])
+const BUILT: ReadonlySet<Route['view']> = new Set([
+  'chat',
+  'canvas',
+  'board',
+  'skills',
+  'settings',
+  'plugin',
+  'spaces',
+  'modeling',
+])
 
 function fromLocation(): Route {
   const route = parseRoute(window.location.pathname, window.location.search)

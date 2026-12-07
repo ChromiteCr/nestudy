@@ -9,11 +9,14 @@ import {
   api,
   ApiError,
   NetworkError,
+  type AdminSpace,
   type AdminUser,
   type EmailBlock,
   type NameReview,
   type SchoolCode,
   type SchoolStatus,
+  type SpacePolicy,
+  type SpaceStatus,
 } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { toIsoDate } from '@/lib/db/dates'
@@ -22,7 +25,7 @@ import { toIsoDate } from '@/lib/db/dates'
  * 管理（S17a）。**只有管理员看得见**——服务器只认 `ADMIN_EMAILS`，这里少画一页只是别去撩拨。
  *
  * 这几样权力老师都没有：姓名判定的最终解释权（审核、解除暂停）、学校码、
- * 一次性邮箱名单、给不在校的账号开通免费通道。
+ * 一次性邮箱名单、给不在校的账号开通免费通道、学习空间的加入方式（S17b）。
  */
 export function AdminPanel() {
   return (
@@ -30,6 +33,7 @@ export function AdminPanel() {
       <NameReviews />
       <SchoolCodes />
       <Accounts />
+      <Spaces />
       <EmailBlocks />
     </div>
   )
@@ -291,6 +295,142 @@ function SchoolCodes() {
         </ul>
       )}
     </Section>
+  )
+}
+
+// ---- 学习空间（S17b） ----
+
+const POLICY_LABEL: Record<SpacePolicy, string> = {
+  school: '在校直接加入',
+  anyone: '所有人直接加入',
+  school_apply: '在校申请加入',
+  code: '凭邀请码加入',
+}
+
+const SPACE_STATUS_LABEL: Record<SpaceStatus, string> = {
+  open: '开放',
+  coming_soon: '即将上线',
+  closed: '关闭',
+}
+
+function Spaces() {
+  const [spaces, setSpaces] = useState<AdminSpace[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = async () => {
+    try {
+      setSpaces((await api.adminSpaces()).spaces)
+      setError(null)
+    } catch (e) {
+      setError(messageOf(e, '没能取到空间。'))
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  return (
+    <Section
+      title="学习空间"
+      hint="加入方式管学生；老师和管理员不受限。邀请码只在「凭邀请码」时有效，换成别的方式就清掉，以后切回来要重新设。人数里含老师。"
+    >
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {spaces && (
+        <ul className="divide-y rounded-lg border">
+          {spaces.map((space) => (
+            <SpaceRow
+              key={`${space.id}:${space.policy}:${space.status}:${space.inviteCode ?? ''}`}
+              space={space}
+              onSaved={(next) => setSpaces((list) => list?.map((s) => (s.id === next.id ? next : s)) ?? null)}
+            />
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+/** 一行一个空间。改完点「保存」才生效：加入方式和邀请码常常一起改，一项一存会在中间留下一个半截的状态 */
+function SpaceRow({ space, onSaved }: { space: AdminSpace; onSaved: (next: AdminSpace) => void }) {
+  const [policy, setPolicy] = useState(space.policy)
+  const [status, setStatus] = useState(space.status)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const dirty = policy !== space.policy || status !== space.status || (policy === 'code' && code.trim() !== '')
+  // 切到「凭邀请码」又没有现成的码：服务器会拒，这里先不让点
+  const missingCode = policy === 'code' && !code.trim() && !(space.policy === 'code' && space.inviteCode)
+
+  const save = async () => {
+    setBusy(true)
+    try {
+      const next = await api.updateSpace(space.id, {
+        policy,
+        status,
+        ...(policy === 'code' && code.trim() ? { inviteCode: code.trim() } : {}),
+      })
+      toast.success(`${space.name} 已更新`)
+      onSaved(next)
+    } catch (e) {
+      toast.error(messageOf(e, '没改成'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 text-sm">
+      <div className="min-w-0 flex-1">
+        <span className="font-medium">{space.name}</span>
+        <span className="ml-2 text-xs text-muted-foreground">
+          {space.members} 人
+          {space.policy === 'code' && space.inviteCode && (
+            <>
+              {' · 邀请码 '}
+              <Mono className="tracking-wider">{space.inviteCode}</Mono>
+            </>
+          )}
+        </span>
+      </div>
+      <Select value={policy} disabled={busy} onValueChange={(v) => setPolicy(v as SpacePolicy)}>
+        <SelectTrigger size="sm" className="w-36 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(POLICY_LABEL) as SpacePolicy[]).map((p) => (
+            <SelectItem key={p} value={p}>
+              {POLICY_LABEL[p]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={status} disabled={busy} onValueChange={(v) => setStatus(v as SpaceStatus)}>
+        <SelectTrigger size="sm" className="w-28 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(SPACE_STATUS_LABEL) as SpaceStatus[]).map((st) => (
+            <SelectItem key={st} value={st}>
+              {SPACE_STATUS_LABEL[st]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {policy === 'code' && (
+        <TextField
+          label={space.policy === 'code' && space.inviteCode ? '换一个码（可不填）' : '邀请码'}
+          size="sm"
+          wrapClassName="w-44"
+          className="font-mono uppercase"
+          value={code}
+          maxLength={32}
+          onChange={(e) => setCode(e.target.value)}
+        />
+      )}
+      <Button size="sm" className="h-8" disabled={busy || !dirty || missingCode} onClick={() => void save()}>
+        保存
+      </Button>
+    </li>
   )
 }
 

@@ -8,6 +8,7 @@ import type {
   CanvasNode,
   Conversation,
   GrowthEvent,
+  LessonProgress,
   Message,
   Settings,
   SkillRun,
@@ -46,6 +47,8 @@ export const db = new Dexie('studynest') as Dexie & {
   /** S16b 起的看板与小组件 */
   boards: EntityTable<Board, 'id'>
   widgets: EntityTable<BoardWidget, 'id'>
+  /** S17b 起的 modeling 空间课程进度。主键是课的 id：同一节课只有一条 */
+  lessonProgress: EntityTable<LessonProgress, 'lessonId'>
 }
 
 db.version(1).stores({
@@ -245,4 +248,22 @@ db.version(10).stores({
   userSkills: 'id, &name, origin, updatedAt',
   boards: 'id, order',
   widgets: 'id, boardId',
+})
+
+/** v11：新增 lessonProgress（S17b，modeling 空间的课程进度）。纯加表 */
+db.version(11).stores({
+  conversations: 'id, updatedAt',
+  messages: 'id, conversationId, createdAt',
+  settings: 'id',
+  profile: 'id',
+  growthEvents: 'id, kind, category, startDate, status, parentId',
+  artifacts: 'id, kind, createdAt',
+  canvasNodes: 'id',
+  canvasEdges: 'id, sourceNodeId, targetNodeId, artifactId',
+  skillRuns: 'id, skillName, conversationId, startedAt',
+  applications: 'id, schoolName, track, deadline',
+  userSkills: 'id, &name, origin, updatedAt',
+  boards: 'id, order',
+  widgets: 'id, boardId',
+  lessonProgress: 'lessonId, courseId, state',
 })

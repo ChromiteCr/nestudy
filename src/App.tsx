@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Sidebar } from '@/components/layout/Sidebar'
@@ -16,12 +16,19 @@ import { useBoardStore } from '@/stores/boardStore'
 import { SkillsView } from '@/components/skills/SkillsView'
 import { PluginView } from '@/components/plugins/PluginView'
 import { BoardView } from '@/components/board/BoardView'
-import { LazyBoundary } from '@/components/layout/LazyBoundary'
+import { LazyBoundary, PageLoading } from '@/components/layout/LazyBoundary'
 import { AccountGate } from '@/components/account/AccountGate'
 import { startRouter, useRouteStore } from '@/stores/routeStore'
 import { CHAT_ROUTE, routeOf, viewOf, type Route, type SettingsSection } from '@/lib/route'
 import { getPlugin } from '@/plugins/registry'
 import type { AppView } from '@/types'
+
+/**
+ * 学习空间与 modeling 空间是懒加载的（S17b）：课程内容的 JSON、KaTeX、教程练习框都在这两块里，
+ * 不进 modeling 的人不下载。主包有 1.5 MB 的上限，这几样放进去就超了
+ */
+const SpacesView = lazy(() => import('@/components/spaces/SpacesView').then((m) => ({ default: m.SpacesView })))
+const ModelingView = lazy(() => import('@/components/spaces/ModelingView').then((m) => ({ default: m.ModelingView })))
 
 /** 出错时提示里说的是哪一页 */
 function pageName(route: Route): string {
@@ -38,6 +45,10 @@ function pageName(route: Route): string {
       return '设置'
     case 'plugin':
       return getPlugin(route.id)?.name ?? '插件'
+    case 'spaces':
+      return '学习空间'
+    case 'modeling':
+      return 'modeling 空间'
     default:
       return '这一页'
   }
@@ -117,6 +128,15 @@ export default function App() {
           {/* 插件被关掉了就退回对话，用 replace：「后退」不该再走回一个已经没有的插件 */}
           {route.view === 'plugin' && (
             <PluginView id={route.id} onLeave={() => navigate(CHAT_ROUTE, { replace: true })} />
+          )}
+          {(route.view === 'spaces' || route.view === 'modeling') && (
+            <Suspense fallback={<PageLoading what={pageName(route)} />}>
+              {route.view === 'spaces' ? (
+                <SpacesView navigate={navigate} />
+              ) : (
+                <ModelingView page={route.page} navigate={navigate} />
+              )}
+            </Suspense>
           )}
         </LazyBoundary>
       </div>

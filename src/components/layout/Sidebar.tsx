@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { LayoutDashboard, MessageSquare, MoreHorizontal, Puzzle, Settings, Waypoints } from 'lucide-react'
+import { LayoutDashboard, MessageSquare, MoreHorizontal, Puzzle, Settings, Shapes, Waypoints } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,6 +34,9 @@ const ITEM_STEP = 40
  * 装不下时要有溢出菜单（下面那段测量），顺序与上不上栏由插件管理页控制。
  * 少做溢出这一件，导轨就会在插件多的时候把「设置」挤出可视区——
  * 那正是原来那句话在防的事。
+ *
+ * S17b 加了第五项核心「空间」（为什么不是插件见 `types/index.ts`）。插件区的可用高度跟着少一格，
+ * 溢出照常接得住。
  */
 export function Sidebar({ view, onViewChange }: SidebarProps) {
   const plugins = useBarPlugins()
@@ -116,6 +119,12 @@ export function Sidebar({ view, onViewChange }: SidebarProps) {
           label="技能"
           active={view === 'skills'}
           onClick={() => onViewChange('skills')}
+        />
+        <RailItem
+          icon={Shapes}
+          label="空间"
+          active={view === 'spaces'}
+          onClick={() => onViewChange('spaces')}
         />
       </nav>
 

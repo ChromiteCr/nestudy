@@ -1,7 +1,41 @@
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+/**
+ * pdf.js 画中文要的 cMap 和标准字体（S17b，随教程练习框从 nes modeling 搬来，见 src/lib/paper/pdfjs-assets.ts）。
+ * 没有它们，XeLaTeX 编出来的 PDF 在站里预览时汉字整个不画。
+ *
+ * 开发时把 /pdfjs/<目录>/<文件> 映射到 node_modules/pdfjs-dist 里；构建时原样拷进 dist/pdfjs/。
+ * 不往仓库里放一份：这两个目录要和 pdfjs-dist 的版本对得上，升级 pdf.js 时自然跟着换。
+ */
+function pdfjsAssets(): Plugin {
+  const root = path.resolve(__dirname, 'node_modules/pdfjs-dist')
+  const dirs = ['cmaps', 'standard_fonts']
+  return {
+    name: 'pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use('/pdfjs', (req, res, next) => {
+        const parts = decodeURIComponent((req.url ?? '').split('?')[0]!).split('/').filter(Boolean)
+        const [dir, name, ...extra] = parts
+        if (!dir || !name || extra.length > 0 || !dirs.includes(dir) || name.includes('..')) return next()
+        const file = path.join(root, dir, name)
+        if (!existsSync(file) || !statSync(file).isFile()) return next()
+        res.setHeader('Content-Type', 'application/octet-stream')
+        createReadStream(file).pipe(res)
+      })
+    },
+    generateBundle() {
+      for (const dir of dirs) {
+        for (const name of readdirSync(path.join(root, dir))) {
+          this.emitFile({ type: 'asset', fileName: `pdfjs/${dir}/${name}`, source: readFileSync(path.join(root, dir, name)) })
+        }
+      }
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -26,7 +60,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsAssets()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

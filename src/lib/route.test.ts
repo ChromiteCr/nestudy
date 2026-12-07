@@ -20,6 +20,7 @@ test('每一页都能写成地址再读回来，而且只有一种写法', () =>
     { view: 'plugin', id: 'time plan/β' },
     { view: 'spaces' },
     { view: 'modeling', page: { kind: 'home' } },
+    { view: 'modeling', page: { kind: 'course', id: 'himcm-2026' } },
     { view: 'modeling', page: { kind: 'lesson', id: 'w12a' } },
     { view: 'modeling', page: { kind: 'guide', id: 'immc-registration' } },
     { view: 'modeling', page: { kind: 'tutorial', series: 'latex', part: null } },

@@ -130,6 +130,13 @@
     --sidebar-border: oklch(0.905 0.006 160);
     --sidebar-ring: var(--signature);
 
+    /* 课程色（S17b，随 modeling 空间搬来）。界面无彩这条原则的一个例外：它标的不是界面，
+       是「这是哪一门课」。只出现在课程卡最上方那一条，不铺到别处 */
+    --course-navy: oklch(0.42 0.10 258);
+    --course-teal: oklch(0.50 0.08 195);
+    --course-amber: oklch(0.62 0.11 70);
+    --course-plum: oklch(0.45 0.10 330);
+
     /* 画板类别色：6 个色相取在同一 L/C 上，保证节点视觉权重相等，
        不会因为配色让某一类事项显得比别的重要。彩度压低，避免小色条太扎眼 */
     --canvas-1: oklch(0.655 0.085 250);
@@ -174,6 +181,12 @@
     --sidebar-accent-foreground: oklch(0.915 0.005 160);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: var(--signature);
+
+    /* 暗色下同一个深蓝会糊进卡片底色，四条一起提亮 */
+    --course-navy: oklch(0.62 0.12 258);
+    --course-teal: oklch(0.68 0.09 195);
+    --course-amber: oklch(0.74 0.12 70);
+    --course-plum: oklch(0.66 0.11 330);
 
     --canvas-1: oklch(0.735 0.095 250);
     --canvas-2: oklch(0.735 0.095 25);
@@ -437,5 +450,27 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/**
+ * 按下即反馈（S17b，随 nes modeling 的课程卡片一起搬来）。
+ *
+ * 反馈挂在按下那一刻，不等松手：等 click 才亮起来的按钮摸上去是死的。
+ * 120ms 收回，够看见又不拖沓。减弱动效时不缩放，只变底色
+ */
+@utility press {
+  transition-property: transform, color, background-color, border-color, opacity;
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-fluid);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active {
+    transform: none;
+    background-color: var(--accent);
   }
 }

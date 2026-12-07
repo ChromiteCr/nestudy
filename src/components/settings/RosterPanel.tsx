@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { api, ApiError, NetworkError, type BoardUser } from '@/lib/api'
+import { api, ApiError, NetworkError, QUOTA_RULE, type BoardUser } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { toIsoDate } from '@/lib/db/dates'
 
@@ -38,13 +38,15 @@ import { toIsoDate } from '@/lib/db/dates'
  * 那种数字比不给更糟。逐行的数也有同样的性质，所以表下面写明了它算的是什么。
  */
 
-type Filter = 'all' | 'in_school' | 'out_of_school' | 'unset' | 'suspended'
+type Filter = 'all' | 'in_school' | 'out_of_school' | 'unset' | 'modeling' | 'suspended'
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'in_school', label: '在校' },
   { key: 'out_of_school', label: '不在校' },
   { key: 'unset', label: '还没选' },
+  // M7a：在不在 modeling 空间里。额度按它分 0.5 / 0.1，老师据此能看出谁的倍数是怎么来的
+  { key: 'modeling', label: 'modeling 里' },
   { key: 'suspended', label: '已暂停' },
 ]
 
@@ -53,6 +55,7 @@ function matches(u: BoardUser, filter: Filter, q: string): boolean {
   if (filter === 'out_of_school' && u.schoolStatus !== 'out_of_school') return false
   // 老服务器没有这一列：读成 undefined，不算「还没选」
   if (filter === 'unset' && u.schoolStatus !== null) return false
+  if (filter === 'modeling' && u.inModeling !== true) return false
   if (filter === 'suspended' && !u.suspended) return false
   if (!q) return true
   const hay = [u.name, u.email, u.className, u.grade].filter(Boolean).join(' ').toLowerCase()
@@ -127,7 +130,7 @@ export function RosterPanel() {
 
       {state.kind === 'ready' && state.users.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => f.key !== 'modeling' || state.users.some((u) => u.inModeling !== undefined)).map((f) => (
             <button
               key={f.key}
               type="button"
@@ -311,16 +314,24 @@ function SchoolCell({ user: u }: { user: BoardUser }) {
 const PRESETS = [0, 0.1, 0.5, 1, 2, 5, 10]
 
 /**
- * 额度倍数（取自 nes modeling 的老师看板）。不是 1 的时候一定要写出来：
- * 一个 0.1 倍的账号「用得少」是设定，不写出来，那一行的数就会被读成「这人没在学」
+ * 额度倍数（取自 nes modeling 的老师看板）。倍数一定要写出来：
+ * 一个 0.1 倍的账号「用得少」是设定，不写出来，那一行的数就会被读成「这人没在学」。
+ *
+ * M7a 起倍数按规则算（modeling 空间里 0.5、其余 0.1）：按规则的淡着显示，满屏都是它；
+ * 手改过的标「手改」，菜单里多一项「恢复按规则」。老服务器不给 `quotaOverride`，照旧以 1 为默认
  */
 function MultiplierCell({ user, onChanged }: { user: BoardUser; onChanged: () => void }) {
   const [custom, setCustom] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const save = async (value: number) => {
-    if (!Number.isFinite(value) || value < 0 || value > 100) {
+  // 老服务器没有这一项：那时候还没有「规则」，倍数默认 1
+  const knowsRule = user.quotaOverride !== undefined
+  const handSet = knowsRule ? user.quotaOverride !== null : user.multiplier !== 1
+
+  /** null = 恢复按规则 */
+  const save = async (value: number | null) => {
+    if (value !== null && (!Number.isFinite(value) || value < 0 || value > 100)) {
       toast.error('倍数要在 0 到 100 之间')
       return
     }
@@ -328,7 +339,7 @@ function MultiplierCell({ user, onChanged }: { user: BoardUser; onChanged: () =>
     try {
       await api.setMultiplier(user.email, value)
       setCustom(null)
-      toast.success(`倍数改为 ×${value}`)
+      toast.success(value === null ? '已恢复按规则' : `倍数手改为 ×${value}`)
       onChanged()
     } catch (error) {
       // 服务端那句话比「改失败」有用得多：它会说清是超了 100 还是名单里没这个人
@@ -366,13 +377,14 @@ function MultiplierCell({ user, onChanged }: { user: BoardUser; onChanged: () =>
       <DropdownMenuTrigger asChild disabled={busy}>
         <button
           type="button"
-          title="额度倍数，点击修改"
+          title={handSet ? '手改过的额度倍数，点击修改' : '按规则的额度倍数，点击手改'}
           className={cn(
-            'ml-1 rounded px-1 font-mono text-xs',
-            user.multiplier === 1 ? 'text-muted-foreground/40 hover:text-muted-foreground' : 'text-muted-foreground',
+            'ml-1 rounded px-1 font-mono text-xs whitespace-nowrap',
+            handSet ? 'text-muted-foreground' : 'text-muted-foreground/40 hover:text-muted-foreground',
           )}
         >
           {busy ? '…' : `×${user.multiplier}`}
+          {!busy && knowsRule && handSet && <span className="ml-1 font-sans">手改</span>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-28">
@@ -387,6 +399,14 @@ function MultiplierCell({ user, onChanged }: { user: BoardUser; onChanged: () =>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
+        {knowsRule && handSet && (
+          <DropdownMenuItem onSelect={() => void save(null)}>
+            恢复按规则
+            <span className="ml-2 font-mono whitespace-nowrap text-muted-foreground">
+              ×{user.inModeling ? QUOTA_RULE.modeling : QUOTA_RULE.other}
+            </span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={(e) => {
             // 不让菜单的关闭动画抢走焦点，否则 autoFocus 落不进输入框

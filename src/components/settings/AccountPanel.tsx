@@ -6,8 +6,9 @@ import { TextField } from '@/components/ui/text-field'
 import { Mono } from '@/components/ui/mono'
 import { CloudMark } from '@/components/ui/cloud-mark'
 import { AccountProfileForm } from '@/components/account/AccountProfileForm'
-import { ApiError, NetworkError, type MeView, type QuotaView } from '@/lib/api'
+import { ApiError, MODELING_SPACE, NetworkError, QUOTA_RULE, type MeView } from '@/lib/api'
 import { useAccountStore } from '@/stores/accountStore'
+import { useRouteStore } from '@/stores/routeStore'
 
 /**
  * 账号那一段。**它和档案表单同在「档案」一页**，中间隔着一句话说清两者的区别：
@@ -76,7 +77,7 @@ function SignedIn({ onSignOut }: { onSignOut: () => Promise<void> }) {
       )}
 
       {/* 免费通道没开的账号用不上额度，摆一条「还剩 100%」只会让人以为能用 */}
-      {me.relayAllowed !== false && <QuotaBar quota={me.quota} />}
+      {me.relayAllowed !== false && <QuotaBar me={me} />}
     </div>
   )
 }
@@ -121,7 +122,7 @@ function schoolLine(me: MeView): string {
  * 用不上的东西，会让「登录」看起来像「申请入会」。服务器回 `invite_required`
  * 的时候再把它露出来——那一刻要它才是有理由的。
  */
-function SignInForm() {
+export function SignInForm() {
   const { requestCode, verify } = useAccountStore()
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [email, setEmail] = useState('')
@@ -240,10 +241,11 @@ function SignInForm() {
  * **给比例不给那个七位数。** 「还剩 1,847,203 / 2,000,000」等于没说——
  * 没有人对 token 有直觉，而一个看不懂的额度和没有额度是一回事。
  *
- * 倍数不是 1 的时候一定要写出来：一个 0.1 倍的人只看到「额度很少」会以为产品坏了，
- * 看到「你的倍数是 0.1」才知道那是设定。
+ * 倍数一定要说清楚（`QuotaRule`）：一个 0.1 倍的人只看到「额度很少」会以为产品坏了，
+ * 看到规则才知道那是设定。
  */
-function QuotaBar({ quota }: { quota: QuotaView }) {
+function QuotaBar({ me }: { me: MeView }) {
+  const quota = me.quota
   const ratio = quota.limitTokens > 0 ? Math.min(1, quota.usedTokens / quota.limitTokens) : 1
   const left = Math.max(0, 1 - ratio)
   const tight = left <= 0.1
@@ -263,9 +265,50 @@ function QuotaBar({ quota }: { quota: QuotaView }) {
         />
       </div>
       <p className="text-xs text-muted-foreground">
-        周一零点恢复。按实际用量计——一次技能运行要跑好几轮，比单问一句花得多
-        {quota.multiplier !== 1 && `。你的额度倍数是 ${quota.multiplier}`}
+        周一零点恢复。按实际用量计——一次技能运行要跑好几轮，比单问一句花得多。
       </p>
+      <QuotaRule me={me} />
     </div>
+  )
+}
+
+/**
+ * 额度倍数是怎么来的（M7a）。规则改了之后几乎每个人都不是 1 倍，原来那句「你的额度倍数是 X」
+ * 会出现在所有人的设置页上、又不说为什么，所以换成把规则写出来，再说他落在哪一档。
+ *
+ * 在校、但不在 modeling 里的人给一个直达报名的按钮：0.1 和 0.5 之间只隔一次报名
+ */
+function QuotaRule({ me }: { me: MeView }) {
+  const navigate = useRouteStore((s) => s.navigate)
+  const multiplier = me.quota.multiplier
+  // 老服务器：还没有按空间算的规则，倍数不是 1 才值得说
+  if (me.spaces === undefined) {
+    return multiplier === 1 ? null : <p className="text-xs text-muted-foreground">你的额度倍数是 {multiplier}。</p>
+  }
+  const inModeling = me.spaces.includes(MODELING_SPACE)
+  const rule = inModeling ? QUOTA_RULE.modeling : QUOTA_RULE.other
+  return (
+    <p className="text-xs text-muted-foreground">
+      免费额度现在按空间算：在 modeling 空间里的账号是原来的 {QUOTA_RULE.modeling} 倍，其余是 {QUOTA_RULE.other} 倍。
+      {multiplier !== rule ? (
+        `你的倍数单独设成了 ${multiplier}，不按这条算。`
+      ) : inModeling ? (
+        '你在 modeling 里。'
+      ) : me.schoolStatus === 'in_school' ? (
+        <>
+          你还不在 modeling 里，
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={() => navigate({ view: 'modeling', page: { kind: 'home' } })}
+          >
+            去报名
+          </button>
+          。
+        </>
+      ) : (
+        '你不在 modeling 里。'
+      )}
+    </p>
   )
 }

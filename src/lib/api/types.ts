@@ -33,6 +33,12 @@ export type ErrorCode =
   | 'school_code_invalid'
   /** 校外没开通、或者还没选在校还是校外：免费通道、商店投稿、网页搜索都拦 */
   | 'relay_not_granted'
+  /** M7a：空间即将上线或已关闭 */
+  | 'space_unavailable'
+  /** M7a：这个空间只收在校的账号 */
+  | 'space_school_only'
+  /** M7a：空间邀请码不对 */
+  | 'space_code_invalid'
   | 'forbidden'
   | 'content_invalid'
   | 'not_found'
@@ -59,7 +65,10 @@ export const RELAY_MODEL: Record<Tier, string> = {
 export interface QuotaView {
   usedTokens: number
   limitTokens: number
-  /** 这个账号的倍数，默认 1。不是 1 的时候要显示，否则「额度很少」看起来像故障 */
+  /**
+   * 这个账号的**有效**倍数。M7a 起按规则算：modeling 空间里 0.5、其余 0.1；老师在名单上手改过的照手改的。
+   * 要显示出来，否则「额度很少」看起来像故障
+   */
   multiplier: number
   /** 归零时刻（毫秒时间戳） */
   resetsAt: number
@@ -117,6 +126,46 @@ export interface MeView {
   admin?: boolean
   /** 能不能走免费通道。校外没开通、还没选的都是 false；自带 Key 不看这个 */
   relayAllowed?: boolean
+  /** 在哪几个学习空间里（M7a），比如 `['modeling']` */
+  spaces?: string[]
+}
+
+// ---- 学习空间（M7a） ----
+
+/** modeling 空间的 id。额度规则、空间页、旧链接的落点都认它 */
+export const MODELING_SPACE = 'modeling'
+
+/**
+ * 按规则的额度倍数，和服务器 `quota.ts` 的那两个数一字不差（M7a）。**只用来写说明文字**：
+ * 一个人实际是几倍永远看服务器给的 `multiplier`，前端不自己算
+ */
+export const QUOTA_RULE = { modeling: 0.5, other: 0.1 } as const
+
+/** 加入方式：在校直接加入 / 所有人直接加入 / 在校申请 / 凭邀请码 */
+export type SpacePolicy = 'school' | 'anyone' | 'school_apply' | 'code'
+/** 开放 / 即将上线（看得见进不去）/ 关闭 */
+export type SpaceStatus = 'open' | 'coming_soon' | 'closed'
+
+export interface SpaceView {
+  id: string
+  name: string
+  policy: SpacePolicy
+  status: SpaceStatus
+  /** 我在不在里面 */
+  member: boolean
+  /** 我是不是在等老师批（只有「在校申请」的空间会有） */
+  pending: boolean
+}
+
+/** 管理页看的空间：多了人数和邀请码 */
+export interface AdminSpace {
+  id: string
+  name: string
+  policy: SpacePolicy
+  status: SpaceStatus
+  inviteCode: string | null
+  members: number
+  createdAt: number
 }
 
 /**
@@ -203,8 +252,12 @@ export interface BoardUser {
   blocked: boolean
   /** 最近一次带着令牌来过的时间。从没登录过就是 null */
   lastSeenAt: number | null
-  /** 这个账号的额度倍数。0.1 倍的人「用得少」是设定，不是他不学习 */
+  /** 这个账号的**有效**额度倍数（M7a 起按规则算）。0.1 倍的人「用得少」是设定，不是他不学习 */
   multiplier: number
+  /** 手改的倍数；null = 按规则。老服务器没有这一项 */
+  quotaOverride?: number | null
+  /** 在不在 modeling 空间里（按规则的倍数看它） */
+  inModeling?: boolean
   /** 今天（UTC+8）的调用次数，含失败与在飞的那次 */
   callsToday: number
   /** 今天（UTC+8）的 prompt + completion token */
@@ -354,4 +407,38 @@ export interface WebFetchResponse {
   text: string
   truncated: boolean
   remainingToday: number
+}
+
+// ---- modeling 空间：课程开放时间、教程练习框（S17b，接口与 nes modeling 同一套）----
+
+/**
+ * 老师改过的一节课的开放时间。`visibleAt` 为 null 是「立刻可见」；
+ * 没有这一条才是按课程表算
+ */
+export interface VisibilityOverride {
+  lessonId: string
+  visibleAt: number | null
+  updatedAt: number
+}
+
+export interface LatexIssue {
+  severity: 'error' | 'warning'
+  /** 相对路径；宏包内部报的错、或说不清在哪时为 null */
+  file: string | null
+  line: number | null
+  message: string
+  hint?: string
+  /** 汉字没排出来：PDF 生成了，汉字是空白 */
+  code?: 'missing_cjk'
+}
+
+export type PlaygroundStatus = 'ok' | 'error' | 'timeout' | 'out_of_memory' | 'too_large' | 'busy' | 'failed'
+
+export interface PlaygroundResult {
+  status: PlaygroundStatus
+  issues: LatexIssue[]
+  logTail: string
+  /** base64 的 PDF */
+  pdf: string | null
+  workerMs: number | null
 }

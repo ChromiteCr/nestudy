@@ -12,7 +12,7 @@ import type { AppView } from '@/types'
  *
  * 路径一览：
  * - 原有视图：`/`（对话）、`/canvas`、`/board`、`/skills`、`/settings/:section?`、`/plugin/:id`
- * - 学习空间：`/spaces`；modeling 空间 `/modeling`，下挂 `lesson/:id`、`guides/:id`、
+ * - 学习空间：`/spaces`；modeling 空间 `/modeling`，下挂 `courses/:id`、`lesson/:id`、`guides/:id`、
  *   `tutorials/:series/:part?`、`teams`、`teacher`
  * - 论文：`/papers`、`/papers/:id`
  * - 发出去的链接：`/s/:token`（分享，只读）、`/j/:token`（加入）
@@ -27,6 +27,8 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export type ModelingPage =
   | { kind: 'home' }
+  /** 课程总览（S17b）。课的 id 全站唯一（进度表就按它存），所以课的地址不必带课程 */
+  | { kind: 'course'; id: string }
   | { kind: 'lesson'; id: string }
   | { kind: 'guide'; id: string }
   | { kind: 'tutorial'; series: string; part: string | null }
@@ -84,6 +86,7 @@ function modelingPage(rest: string[]): ModelingPage | null {
   if (kind === undefined) return { kind: 'home' }
   if (kind === 'teams' && a === undefined) return { kind: 'teams' }
   if (kind === 'teacher' && a === undefined) return { kind: 'teacher' }
+  if (kind === 'courses' && isId(a) && b === undefined) return { kind: 'course', id: a }
   if (kind === 'lesson' && isId(a) && b === undefined) return { kind: 'lesson', id: a }
   if (kind === 'guides' && isId(a) && b === undefined) return { kind: 'guide', id: a }
   if (kind === 'tutorials' && isId(a)) {
@@ -168,6 +171,8 @@ export function formatRoute(route: Route): string {
         case 'teams':
         case 'teacher':
           return path('modeling', page.kind)
+        case 'course':
+          return path('modeling', 'courses', page.id)
         case 'lesson':
           return path('modeling', 'lesson', page.id)
         case 'guide':
@@ -189,15 +194,21 @@ export function formatRoute(route: Route): string {
   return '/'
 }
 
-/** 侧边栏用的那一格。还没有导轨格子的视图（空间、论文、链接落点）给 null，哪一格都不亮 */
+/**
+ * 侧边栏用的那一格。modeling 空间的各页亮「空间」那一格：它是空间之一，不另占一格。
+ * 还没有导轨格子的视图（论文、链接落点）给 null，哪一格都不亮
+ */
 export function viewOf(route: Route): AppView | null {
   switch (route.view) {
     case 'chat':
     case 'canvas':
     case 'board':
     case 'skills':
+    case 'spaces':
     case 'settings':
       return route.view
+    case 'modeling':
+      return 'spaces'
     case 'plugin':
       return `plugin:${route.id}`
     default:
@@ -209,5 +220,5 @@ export function viewOf(route: Route): AppView | null {
 export function routeOf(view: AppView): Route {
   if (view.startsWith('plugin:')) return { view: 'plugin', id: view.slice('plugin:'.length) }
   if (view === 'settings') return { view: 'settings', section: null }
-  return { view: view as 'chat' | 'canvas' | 'board' | 'skills' }
+  return { view: view as 'chat' | 'canvas' | 'board' | 'skills' | 'spaces' }
 }

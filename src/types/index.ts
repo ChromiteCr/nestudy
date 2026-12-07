@@ -11,7 +11,11 @@
  * - canvas：唯一的数据视图（事项是节点，反思是边）
  * - board：看板（S16b）。画板看已经发生的，看板看正在发生与将要发生的
  * - skills：技能库（内置 + 自建，含导入导出与授权范围）
+ * - spaces：学习空间（S17b）。合并进来的 modeling 课程、指南、教程住在这里
  * - settings：配置
+ *
+ * spaces 是 S17 合并时加的第五项核心，**不做成插件**：插件能被关掉、插件视图不收参数，
+ * 而发出去的指南、教程链接（以后还有论文的分享和加入链接）需要一个永远打得开的落点。
  *
  * ## S16a 推翻了这里原来那句「四项是上限，不该再加第五项」
  *
@@ -30,8 +34,26 @@
  * （`lib/capabilities/types.ts:19`）：同一个「核心 vs 插件」的区分，
  * 用两种不同的类型形状表达只会让人多记一样东西。
  */
-export type CoreView = 'chat' | 'canvas' | 'board' | 'skills' | 'settings'
+export type CoreView = 'chat' | 'canvas' | 'board' | 'skills' | 'spaces' | 'settings'
 export type AppView = CoreView | `plugin:${string}`
+
+// ---- modeling 空间的课程进度（S17b，从 nes modeling 搬来） ----
+
+export type LessonState = 'untouched' | 'learning' | 'reviewed'
+
+/**
+ * 某一节课的学习进度。课程内容在 `src/content/modeling` 的 JSON 里，这里只记学生这一侧的痕迹，
+ * 和事项、反思一样只存在这台设备上
+ */
+export interface LessonProgress {
+  /** 与 content 里的 lesson id 同值 */
+  lessonId: string
+  courseId: string
+  state: LessonState
+  lastReviewedAt?: number
+  /** 自检题的结果：checkpoint id → 对 / 错 */
+  checkpoints?: Record<string, boolean>
+}
 
 // ---- 学生档案 ----
 
@@ -1063,6 +1085,8 @@ export interface ExportBundle {
   /** v10 起包含：看板与小组件 */
   boards?: Board[]
   widgets?: BoardWidget[]
+  /** v11 起包含：modeling 空间的课程进度 */
+  lessonProgress?: LessonProgress[]
   settings: Omit<Settings, 'modelConfig'> & {
     /** 导出时剥离 apiKey，避免备份文件泄露密钥 */
     modelConfig: Omit<ModelConfig, 'apiKey'>

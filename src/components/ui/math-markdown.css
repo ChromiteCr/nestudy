@@ -1,0 +1,68 @@
+/*
+ * 带公式的 Markdown 的样式（S17b，从 nes modeling 的 index.css 挪来）。
+ *
+ * 只由 math-markdown.tsx 引入，而那个组件只在 modeling 空间的懒加载块里用：
+ * KaTeX 的样式表连字体声明一起有几十 KB，放进 index.css 就进了每个人的首屏。
+ */
+@import 'katex/dist/katex.min.css';
+
+/**
+ * 课程与指南里的正文。
+ *
+ * Tailwind 的 prose-sm 把字号钉死成 14px、行高 1.71，那是给无衬线的默认字阶配的。
+ * 这套界面的字阶整体上调过一档（--text-sm 15px、--text-base 17px），照搬过来正文会比界面上
+ * 任何一处都小，而宋体在小字号下本来就显虚。所以字号接回 --text-base，行高收到 1.62。
+ *
+ * 不写在 @layer 里：prose 的规则在 Tailwind 的分层里，无层的规则赢过有层的。
+ */
+.md-body {
+  font-size: var(--text-base);
+  line-height: 1.62;
+}
+
+.md-body :is(p, ul, ol, blockquote, pre, table) {
+  margin-block: 0.7em;
+}
+
+.md-body :is(p, ul, ol, blockquote, pre, table):first-child {
+  margin-block-start: 0;
+}
+
+.md-body :is(p, ul, ol, blockquote, pre, table):last-child {
+  margin-block-end: 0;
+}
+
+/* 标题贴紧下面那段，别让它看着像属于上一段 */
+.md-body :is(h1, h2, h3, h4) {
+  line-height: 1.3;
+  margin-block: 1.1em 0.45em;
+}
+
+.md-body li {
+  margin-block: 0.2em;
+}
+
+/* 行内模式：整块跟着周围的文字流走，段落不另起一行 */
+.md-inline,
+.md-inline :is(p, ul, ol) {
+  display: inline;
+  margin: 0;
+}
+
+/* 独立成行的公式在窄屏上会横向撑破容器，让它自己滚动，而不是让整页跟着横滚 */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+/* KaTeX 默认 1.21em，配在已经上调过一档的衬线正文里会显得过大 */
+.katex {
+  font-size: 1.08em;
+}
+
+/* 写坏的公式退化成红色原文，不静默吞掉：学生得看见自己哪里写错了 */
+.katex-error {
+  color: var(--destructive);
+  font-family: var(--font-mono);
+}

@@ -141,3 +141,10 @@ export function gateOf(me: MeView | null): GateKind | null {
 
 // 用着的时候被暂停（管理员驳回了名字）：哪个请求先撞上都一样，重新问一次「我是谁」，界面换成暂停页
 setSuspendedListener(() => void useAccountStore.getState().load())
+
+/**
+ * 老师或管理员（S17b）。学习空间的加入方式管不到他们，还没开放的课他们也看得见：他们是去带学生、备课的
+ */
+export function isStaff(me: MeView | null): boolean {
+  return !!me && (me.role === 'teacher' || me.admin === true)
+}
