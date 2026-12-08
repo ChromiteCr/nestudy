@@ -17,6 +17,20 @@
 nestudy.cn, www.nestudy.cn {
 	encode zstd gzip
 
+	# 论文实时协同（WebSocket，modeling-collab.service）。S17d 起学栖的论文工作台也连它：
+	# 和 modeling 站是同一个进程、同一份论文，这一段和 modeling.caddy 里的一模一样。
+	#
+	# **必须写在 /api/* 前面，并用 `caddy adapt` 确认最终顺序**：两块都能匹配 /api/collab，
+	# 顺序错了协同请求会被送到 8081 的 relay，而 relay 不认 WebSocket 升级，前端看到的是
+	# 「一直在重连」，不会有任何报错指向这里。
+	handle_path /api/collab* {
+		reverse_proxy 127.0.0.1:8082 {
+			# Caddy 重载配置时默认立刻掐断所有 WebSocket。同机的 Luminara 改一次配置、
+			# 或者这里改一行，所有人的编辑连接就一起断、一起重连。给在飞的连接留十分钟
+			stream_close_delay 10m
+		}
+	}
+
 	# 后端。/api 前缀在这里剥掉，服务内部的路由写的是 /v1/…
 	# 与 modeling 共用同一个 relay 进程：账号、额度、skill 商店都是同一份
 	handle_path /api/* {
@@ -52,8 +66,14 @@ nestudy.cn, www.nestudy.cn {
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
 	header /index.html Cache-Control "no-cache"
 
+	# 高于服务自己的上限：超大的请求体让服务去拒，它回的是应用认识的错误形状；
+	# 让代理去拒，回来的是一页 HTML，而前端解析不出信封只能说一句「出了点问题」。
+	#
+	# 现在有两道上限：这一道和服务端单个文件的 MAX_UPLOAD_MB（20MB，作业附件、论文里的文件都按它）。
+	# **这一道必须更宽**，否则一个 20MB 的合法附件会在这里被拦掉，看到的是一句语焉不详的话，
+	# 不是「这个文件 24.3MB，超过了 20.0MB 的上限」。S17d1 之前是 8MB，那时学栖还没有作业和论文
 	request_body {
-		max_size 8MB
+		max_size 24MB
 	}
 
 	# 只记路径和状态码。请求体一个字都不记，这里和后面的服务里都是

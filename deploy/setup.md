@@ -30,7 +30,7 @@ sudo chown -R caddy:caddy /var/www/nestudy
 `--exclude CNAME` 是因为那个文件是 GitHub Pages 的东西。仓库里已经删掉了，
 这一行留着是防它哪天又被谁加回来。
 
-## 2. Caddy（只在第一次）
+## 2. Caddy（第一次）
 
 ```bash
 sudo cp deploy/nestudy.caddy /etc/caddy/sites/
@@ -46,6 +46,26 @@ sudo systemctl reload caddy
 **主 `/etc/caddy/Caddyfile` 一个字节都不用动**——那一行 `import /etc/caddy/sites/*.caddy` 早就在了。
 
 reload 是安全的：Caddy 先把新配置读进来，读不通就非零退出、旧配置继续跑。
+
+### `nestudy.caddy` 改了之后（S17d1 起）
+
+版本记录里写了「Caddy 要重新拷」的那一版，前端发版之前先走这一段。
+
+```bash
+# 本地。拷的是工作区里的那份：还没提交的改动也会一起上线
+rsync -a deploy/nestudy.caddy lumi-Bill@request.nestudy.cn:/tmp/nestudy.caddy
+
+# 服务器
+sudo ./luminara-guard.sh snapshot
+sudo cp /tmp/nestudy.caddy /etc/caddy/sites/nestudy.caddy
+sudo caddy adapt --config /etc/caddy/Caddyfile | grep -o '"/api/collab\*"\|"/api/\*"'
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+sudo ./luminara-guard.sh verify
+```
+
+`caddy adapt` 那一句看顺序：每个站里 `"/api/collab*"` 都要排在 `"/api/*"` 前面（modeling 和学栖各一对）。
+反了的话协同请求会被送到 relay，编辑器只会「一直在重连」，哪里都不报错。
 
 ## 3. app.nestudy.cn（等 DNS 改完）
 
@@ -68,7 +88,21 @@ RELAY_TOKEN=<发布账号的会话令牌> RELAY_BASE=https://nestudy.cn/api npm 
 
 ## 之后每次发版
 
-只有第 1 步。不碰 Caddy，也不碰另外两个应用。
+只有第 1 步，不碰另外两个应用。版本记录里写了 Caddy 要重新拷的那一版，先走第 2 节的「改了之后」。
+
+## S17 合并这一次（只做一次）
+
+学栖 S17–S17d1 要和 modeling 仓库的 M7–M7c1 同一天上：资料门、学习空间、作业、论文、兑换码要的接口都在服务端这几版里。
+前端先上，打开就会碰到一堆还不存在的接口；服务端先上而前端隔天，学栖新注册的人选不了在校、用不了免费通道。
+
+1. **服务端**：照 modeling 仓库 `server/deploy/setup.md` 的「论文：不挂队伍的论文、成员与链接、两档（M7b 起）→ 上线」。
+   dist 要用 M7c1 或更新的代码打：一次性邮箱的完整清单是打进 dist 里的。
+2. **Caddy**：第 2 节的「改了之后」。
+3. **前端**：第 1 节。
+4. 用 `ADMIN_EMAILS` 里的账号登录学栖，在「设置 → 管理」：建一个学校码（老师在「名单」页顶上看得到，发给学生）；
+   点一次姓名审核的「扫描已有账号」——只排进审核队列，绝不暂停，不点就永远不会扫。
+5. `/etc/modeling-relay/env` 里加 `SIGNUP_MODE_NESTUDY=open`，重启 relay。全局和 modeling 站的注册模式不动。
+6. 照 README 里 S17d 那一行的 ⑪(c)，用真账号走一遍。
 
 ## 踩过的坑
 
