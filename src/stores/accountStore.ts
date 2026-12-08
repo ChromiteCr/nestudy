@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { forgetPaperDocs } from '@/lib/paper/local-cache'
 import {
   ApiError,
   api,
@@ -111,6 +112,8 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     }
     setToken(null)
     set({ me: null, hasToken: false, blocked: false })
+    // 论文编辑器在本机留的文档缓存跟着账号走（S17d）：换个人登录，不该先看见上一个人那份
+    void forgetPaperDocs()
   },
 
   refreshQuota: async () => {

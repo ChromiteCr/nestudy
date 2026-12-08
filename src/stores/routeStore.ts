@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { CHAT_ROUTE, formatRoute, parseRoute, type Route } from '@/lib/route'
+import { formatRoute, parseRoute, type Route } from '@/lib/route'
 
 /**
  * 地址栏那一半（S17）：读地址、写地址、跟上浏览器的前进后退。规则在 `lib/route.ts`。
@@ -8,24 +8,12 @@ import { CHAT_ROUTE, formatRoute, parseRoute, type Route } from '@/lib/route'
  * 一律当场换成规范的写法（replace，不新增历史记录）。
  */
 
-/**
- * 这一版画得出来的视图。论文、分享与加入链接在 S17d 接上，之前一律回对话——
- * 不然地址栏写着论文、页面却是对话。空间与 modeling 在 S17b 接上
- */
-const BUILT: ReadonlySet<Route['view']> = new Set([
-  'chat',
-  'canvas',
-  'board',
-  'skills',
-  'settings',
-  'plugin',
-  'spaces',
-  'modeling',
-])
-
+/*
+  S17–S17c 这里有一张「这一版画得出来的视图」清单，没接上的页一律回对话。
+  S17d 接上论文、分享与加入链接之后每一页都画得出来，清单就删了：认不出来的地址 parseRoute 自己回对话
+*/
 function fromLocation(): Route {
-  const route = parseRoute(window.location.pathname, window.location.search)
-  return BUILT.has(route.view) ? route : CHAT_ROUTE
+  return parseRoute(window.location.pathname, window.location.search)
 }
 
 /** 地址栏换成这一页的规范写法 */

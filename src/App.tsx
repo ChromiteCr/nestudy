@@ -29,6 +29,8 @@ import type { AppView } from '@/types'
  */
 const SpacesView = lazy(() => import('@/components/spaces/SpacesView').then((m) => ({ default: m.SpacesView })))
 const ModelingView = lazy(() => import('@/components/spaces/ModelingView').then((m) => ({ default: m.ModelingView })))
+/** 论文工作台同样懒加载（S17d）：首页一块，编辑器（CodeMirror、Yjs、pdf.js）在里面再拆一块 */
+const PapersView = lazy(() => import('@/components/paper/PapersView').then((m) => ({ default: m.PapersView })))
 
 /** 出错时提示里说的是哪一页 */
 function pageName(route: Route): string {
@@ -49,6 +51,10 @@ function pageName(route: Route): string {
       return '学习空间'
     case 'modeling':
       return 'modeling 空间'
+    case 'papers':
+    case 'share':
+    case 'join':
+      return '论文'
     default:
       return '这一页'
   }
@@ -136,6 +142,11 @@ export default function App() {
               ) : (
                 <ModelingView page={route.page} navigate={navigate} />
               )}
+            </Suspense>
+          )}
+          {(route.view === 'papers' || route.view === 'share' || route.view === 'join') && (
+            <Suspense fallback={<PageLoading what="论文" />}>
+              <PapersView route={route} navigate={navigate} />
             </Suspense>
           )}
         </LazyBoundary>

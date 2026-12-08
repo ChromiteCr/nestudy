@@ -22,7 +22,7 @@ import type { AppView } from '@/types'
  * 后者是指南截图的静态目录，路径撞上了 Caddy 会先去找文件。
  */
 
-export const SETTINGS_SECTIONS = ['model', 'profile', 'appearance', 'plugins', 'data', 'roster', 'admin'] as const
+export const SETTINGS_SECTIONS = ['model', 'profile', 'appearance', 'plugins', 'data', 'roster', 'codes', 'admin'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export type ModelingPage =
@@ -196,7 +196,7 @@ export function formatRoute(route: Route): string {
 
 /**
  * 侧边栏用的那一格。modeling 空间的各页亮「空间」那一格：它是空间之一，不另占一格。
- * 还没有导轨格子的视图（论文、链接落点）给 null，哪一格都不亮
+ * 打开的一篇论文、分享和加入链接的落点都亮「论文」（S17d）：落点马上就换成那篇论文的地址
  */
 export function viewOf(route: Route): AppView | null {
   switch (route.view) {
@@ -205,14 +205,16 @@ export function viewOf(route: Route): AppView | null {
     case 'board':
     case 'skills':
     case 'spaces':
+    case 'papers':
     case 'settings':
       return route.view
     case 'modeling':
       return 'spaces'
+    case 'share':
+    case 'join':
+      return 'papers'
     case 'plugin':
       return `plugin:${route.id}`
-    default:
-      return null
   }
 }
 
@@ -220,5 +222,6 @@ export function viewOf(route: Route): AppView | null {
 export function routeOf(view: AppView): Route {
   if (view.startsWith('plugin:')) return { view: 'plugin', id: view.slice('plugin:'.length) }
   if (view === 'settings') return { view: 'settings', section: null }
+  if (view === 'papers') return { view: 'papers', paperId: null }
   return { view: view as 'chat' | 'canvas' | 'board' | 'skills' | 'spaces' }
 }

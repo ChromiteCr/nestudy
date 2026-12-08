@@ -11,6 +11,7 @@ import {
   Loader2,
   Palette,
   ShieldCheck,
+  Ticket,
   Upload,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -32,10 +33,11 @@ import { cn } from '@/lib/utils'
 import type { SettingsSection } from '@/lib/route'
 
 /*
-  名单和管理只有老师、管理员看得见，单独下载：其余所有人的首屏不用为这两页付代码量。
+  名单、兑换码和管理只有老师、管理员看得见，单独下载：其余所有人的首屏不用为这几页付代码量。
   下载失败由外面那层 `LazyBoundary` 接住（App.tsx 里包着整个设置页）
 */
 const RosterPanel = lazy(() => import('./RosterPanel').then((m) => ({ default: m.RosterPanel })))
+const CodesPanel = lazy(() => import('./CodesPanel').then((m) => ({ default: m.CodesPanel })))
 const AdminPanel = lazy(() => import('./AdminPanel').then((m) => ({ default: m.AdminPanel })))
 
 interface CategoryDef {
@@ -46,6 +48,8 @@ interface CategoryDef {
   teacherOnly?: boolean
   /** 只有管理员看得见。同上，服务器只认 `ADMIN_EMAILS` */
   adminOnly?: boolean
+  /** 老师和管理员都看得见（兑换码：老师按月配额发，管理员不限）。同上，服务器自己判 */
+  staffOnly?: boolean
 }
 
 /**
@@ -66,6 +70,7 @@ const CATEGORIES: CategoryDef[] = [
   { key: 'plugins', label: '插件', icon: Blocks },
   { key: 'data', label: '数据', icon: Database },
   { key: 'roster', label: '名单', icon: ClipboardList, teacherOnly: true },
+  { key: 'codes', label: '兑换码', icon: Ticket, staffOnly: true },
   { key: 'admin', label: '管理', icon: ShieldCheck, adminOnly: true },
 ]
 
@@ -83,7 +88,9 @@ interface SettingsViewProps {
 export function SettingsView({ section, onSectionChange }: SettingsViewProps) {
   const isTeacher = useAccountStore((s) => s.me?.role === 'teacher')
   const isAdmin = useAccountStore((s) => s.me?.admin === true)
-  const categories = CATEGORIES.filter((c) => (!c.teacherOnly || isTeacher) && (!c.adminOnly || isAdmin))
+  const categories = CATEGORIES.filter(
+    (c) => (!c.teacherOnly || isTeacher) && (!c.adminOnly || isAdmin) && (!c.staffOnly || isTeacher || isAdmin),
+  )
   const category = section ?? 'model'
   /*
     退出登录、或者换成学生账号之后，本来停在「名单」上的人要被送回去——
@@ -129,6 +136,7 @@ export function SettingsView({ section, onSectionChange }: SettingsViewProps) {
           {active === 'data' && <DataPanel />}
           <Suspense fallback={<Loader2 className="size-4 animate-spin text-muted-foreground" />}>
             {active === 'roster' && <RosterPanel />}
+            {active === 'codes' && <CodesPanel />}
             {active === 'admin' && <AdminPanel />}
           </Suspense>
         </div>

@@ -53,6 +53,15 @@ export default defineConfig({
      * 想连线上的那台就 `RELAY_ORIGIN=https://nestudy.cn npm run dev`。
      */
     proxy: {
+      // 论文协同走 WebSocket，在另一个进程（modeling-collab，8082；S17d 起学栖也用）。**必须排在 /api 前面**：
+      // vite 按声明顺序匹配，排在后面的话协同请求会被 /api 那条吃掉、送到 relay，
+      // 而 relay 不认 WebSocket 升级，编辑器看到的是「一直在重连」
+      '/api/collab': {
+        target: process.env.COLLAB_ORIGIN || 'http://127.0.0.1:8082',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/collab/, ''),
+      },
       '/api': {
         target: process.env.RELAY_ORIGIN || 'http://127.0.0.1:8081',
         changeOrigin: true,

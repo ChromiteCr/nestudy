@@ -74,7 +74,7 @@ export const modelingApi = {
   createTeam: (name: string) =>
     request<{ id: string }>('/v1/teams', { method: 'POST', body: JSON.stringify({ name }) }),
 
-  /** 队里还有论文时服务器会拒：删队会连带删掉论文，那一步没有回头路 */
+  /** 队里还有论文时服务器会拒（M7b 起删队不再连带删论文）：要队长先删掉论文 */
   deleteTeam: (teamId: string) => request<void>(`/v1/teams/${encodeURIComponent(teamId)}`, { method: 'DELETE' }),
 
   addTeamMember: (teamId: string, email: string) =>

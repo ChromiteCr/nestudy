@@ -12,10 +12,11 @@
  * - board：看板（S16b）。画板看已经发生的，看板看正在发生与将要发生的
  * - skills：技能库（内置 + 自建，含导入导出与授权范围）
  * - spaces：学习空间（S17b）。合并进来的 modeling 课程、指南、教程住在这里
+ * - papers：论文工作台（S17d）。从 modeling 里移出来、所有人都能用的 LaTeX 论文
  * - settings：配置
  *
- * spaces 是 S17 合并时加的第五项核心，**不做成插件**：插件能被关掉、插件视图不收参数，
- * 而发出去的指南、教程链接（以后还有论文的分享和加入链接）需要一个永远打得开的落点。
+ * spaces、papers 是 S17 合并时加的两项核心，**不做成插件**：插件能被关掉、插件视图不收参数，
+ * 而发出去的指南、教程链接，论文的分享和加入链接，都需要一个永远打得开的落点。
  *
  * ## S16a 推翻了这里原来那句「四项是上限，不该再加第五项」
  *
@@ -34,7 +35,7 @@
  * （`lib/capabilities/types.ts:19`）：同一个「核心 vs 插件」的区分，
  * 用两种不同的类型形状表达只会让人多记一样东西。
  */
-export type CoreView = 'chat' | 'canvas' | 'board' | 'skills' | 'spaces' | 'settings'
+export type CoreView = 'chat' | 'canvas' | 'board' | 'skills' | 'spaces' | 'papers' | 'settings'
 export type AppView = CoreView | `plugin:${string}`
 
 // ---- modeling 空间的课程进度（S17b，从 nes modeling 搬来） ----

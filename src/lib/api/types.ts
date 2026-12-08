@@ -39,6 +39,8 @@ export type ErrorCode =
   | 'space_school_only'
   /** M7a：空间邀请码不对 */
   | 'space_code_invalid'
+  /** M7c：没有这个兑换码（撤了的、兑过的是真码，回 409） */
+  | 'paper_code_invalid'
   | 'forbidden'
   | 'content_invalid'
   | 'not_found'
@@ -578,4 +580,282 @@ export interface SpaceRequestView {
   grade: string | null
   className: string | null
   createdAt: number
+}
+
+// ---- 论文工作台（S17d，接口与 nes modeling 同一套；M7b、M7c 起论文不必挂队伍）----
+
+/** 旧字段：只分能改、不能改。界面一律看 `role`，见 lib/paper/access.ts */
+export type PaperAccess = 'write' | 'read'
+/**
+ * 我在这篇论文里是谁（M7b）：主人、编辑、只读成员、审阅的老师、凭分享链接看的人。
+ * 凭链接的人在旧字段里也是 read，但编译、批注、历史他一样都用不了
+ */
+export type PaperRole = 'owner' | 'editor' | 'viewer' | 'teacher' | 'link'
+export type PaperTier = 'free' | 'full'
+export type PaperEngine = 'xelatex' | 'pdflatex'
+
+export interface PaperView {
+  id: string
+  /** 不挂队伍的论文（免费论文、兑换码开的）是 null，队名是空串 */
+  teamId: string | null
+  teamName: string
+  title: string
+  engine: PaperEngine
+  mainPath: string
+  createdAt: number
+  updatedAt: number
+  access: PaperAccess
+  role: PaperRole
+  /** 队伍论文是现算出来的主人（队长……），队伍空了是 null */
+  ownerId: string | null
+  /** 用途：mathModeling（旧站的队伍论文）、AxiomMathModeling（老师发的码）……免费论文是 null */
+  purpose: string | null
+  tier: PaperTier
+}
+
+/**
+ * 论文里的一个文件。`text` 是协同文档，正文不在这里、在编辑器里；
+ * `asset` 是图片或 PDF，只存不改。
+ */
+export interface PaperFileView {
+  id: string
+  path: string
+  kind: 'text' | 'asset'
+  bytes: number
+  updatedAt: number
+}
+
+/** 论文的容量上限，服务端随论文列表和论文详情一起发下来；详情里的按这篇论文的档位算 */
+export interface PaperLimits {
+  papersPerTeam: number
+  filesPerPaper: number
+  /** 一篇论文全部文件加起来的字节上限 */
+  bytesPerPaper: number
+  /** 单个文件的字节上限 */
+  bytesPerFile: number
+}
+
+/** 档位的另外两条（M7b）：单次编译最多几秒（null 是不另设，沿用服务器的 100 秒）、最多几个人（含主人） */
+export interface TierLimits {
+  compileSeconds: number | null
+  people: number
+}
+
+export interface PaperDetail {
+  paper: PaperView
+  files: PaperFileView[]
+  limits: PaperLimits
+  tierLimits: TierLimits
+}
+
+/** 成员页里的一个人。主人也在里面，角色是 owner */
+export interface PaperPerson {
+  id: string
+  name: string | null
+  email: string
+  className: string | null
+  role: 'owner' | 'editor' | 'viewer'
+}
+
+export interface PaperMembersView {
+  ownerId: string | null
+  /** 队伍论文的成员就是队员，在「组队」里调 */
+  team: boolean
+  people: PaperPerson[]
+  /** 最多几个人，含主人 */
+  limit: number
+  /** 只给主人：分享链接和加入链接的 token，关着是 null */
+  links: { share: string | null; join: string | null; joinRole: 'editor' | 'viewer' | null } | null
+}
+
+/** 能从里面挑成员的人：一起写过论文、在过同一支队 */
+export interface ContactView {
+  id: string
+  name: string | null
+  email: string
+  className: string | null
+}
+
+// ---- 论文编译（M6b 起）----
+
+export type BuildTrigger = 'manual' | 'auto'
+
+export const BUILD_OUTCOMES = ['ok', 'error', 'timeout', 'out_of_memory', 'too_large', 'no_main', 'unavailable', 'failed'] as const
+export type BuildOutcome = (typeof BUILD_OUTCOMES)[number]
+
+/** 正在排队或正在编的那一次（只在服务端内存里） */
+export interface BuildLive {
+  state: 'queued' | 'running'
+  trigger: BuildTrigger
+  requestedAt: number
+  startedAt: number | null
+  ahead: number
+  /** 编译中又有人点了：这次结束后会用最新内容再编一次 */
+  again: boolean
+}
+
+/** 最近一次结束了的编译 */
+export interface BuildLast {
+  status: BuildOutcome
+  engine: PaperEngine
+  mainPath: string
+  trigger: BuildTrigger
+  /** 凭分享链接看的人拿到的是 null */
+  requestedBy: string | null
+  startedAt: number
+  finishedAt: number
+  workerMs: number | null
+  peakBytes: number | null
+  inputBytes: number
+  /** 编译前没能让协同刷盘：最后几秒的修改可能没编进去 */
+  staleSource: boolean
+  issues: LatexIssue[]
+  hasLog: boolean
+}
+
+export interface BuildView {
+  live: BuildLive | null
+  last: BuildLast | null
+  /** 最近一份成功的 PDF；失败的编译不覆盖它 */
+  pdf: { at: number; bytes: number } | null
+  runs: number
+}
+
+// ---- 论文历史（M6c 起）----
+
+export const SNAPSHOT_KINDS = ['manual', 'auto', 'before_restore', 'restore'] as const
+export type SnapshotKind = (typeof SNAPSHOT_KINDS)[number]
+
+/** 版本列表里的一个版本 */
+export interface SnapshotView {
+  id: string
+  kind: SnapshotKind
+  /** 命名版本的名字；「恢复前」「恢复到」两种是系统写的说明；自动保存为 null */
+  name: string | null
+  createdAt: number
+  /** 存这个版本的人；自动保存为 null */
+  createdBy: string | null
+  /** 上一个版本之后改过这篇论文的人 */
+  authors: string[]
+  /** 「恢复到 X」里 X 的 id。X 以后可能被清掉 */
+  restoredFrom: string | null
+  /** 和上一个版本比：加了几行、删了几行、动了几个文件 */
+  added: number
+  removed: number
+  changed: number
+  files: number
+  bytes: number
+}
+
+// ---- 论文批注（M6f 起）----
+
+export interface CommentReplyView {
+  id: string
+  author: string
+  authorId: string | null
+  body: string
+  createdAt: number
+}
+
+/**
+ * 批注栏里的一条。anchorFrom / anchorTo 是 Yjs 相对位置的 base64（见 lib/paper/anchor.ts）：
+ * 服务端只存不解，解开要那个文件的协同文档，只有前端有
+ */
+export interface CommentView {
+  id: string
+  fileId: string
+  /** 这个文件现在的路径 */
+  path: string
+  anchorFrom: string
+  anchorTo: string
+  /** 建批注那一刻选中的原文 */
+  quote: string
+  body: string
+  author: string
+  authorId: string | null
+  createdAt: number
+  resolvedAt: number | null
+  resolvedBy: string | null
+  replies: CommentReplyView[]
+}
+
+export interface CommentListView {
+  comments: CommentView[]
+  max: number
+}
+
+export interface SnapshotListView {
+  snapshots: SnapshotView[]
+  manualMax: number
+  historyAssetBytes: number
+  historyAssetLimit: number
+}
+
+export interface SnapshotFileView {
+  path: string
+  kind: 'text' | 'asset'
+  fileId: string | null
+  /** 文本内容的 sha256，按它取文字；图片为 null */
+  hash: string | null
+  bytes: number
+  /** 图片：历史空间满了，这张没留住 */
+  released: boolean
+}
+
+/** 一篇论文某个时刻的样子：某个版本，或者现在 */
+export interface PaperStateView {
+  engine: PaperEngine
+  mainPath: string
+  files: SnapshotFileView[]
+}
+
+export interface SnapshotDetailView extends PaperStateView {
+  snapshot: SnapshotView
+}
+
+export interface RestoreSummary {
+  applied: string[]
+  created: string[]
+  deleted: string[]
+  renamed: { from: string; to: string }[]
+  skipped: { path: string; reason: string }[]
+  beforeId: string | null
+  markerId: string | null
+}
+
+// ---- 兑换码（M7c）----
+
+export interface PaperCodePerson {
+  id: string
+  name: string | null
+  /** 只有管理员拿得到 */
+  email?: string
+}
+
+export interface PaperCodeView {
+  code: string
+  purpose: string
+  issuedAs: 'teacher' | 'admin'
+  issuedBy: PaperCodePerson | null
+  /** 老师发的码记北京时间的月份；管理员发的是 null */
+  quotaMonth: string | null
+  createdAt: number
+  revokedAt: number | null
+  redeemedAt: number | null
+  redeemedBy: PaperCodePerson | null
+  paperId: string | null
+}
+
+/** 老师这个月的配额：1 月、10 月 5 个，其余 1 个；撤掉没人兑的退回名额 */
+export interface PaperCodeQuota {
+  month: string
+  limit: number
+  used: number
+  left: number
+}
+
+export interface PaperCodesView {
+  codes: PaperCodeView[]
+  /** 管理员不限次数，是 null */
+  quota: PaperCodeQuota | null
 }
