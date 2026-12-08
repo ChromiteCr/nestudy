@@ -16,7 +16,9 @@ import { Mono } from '@/components/ui/mono'
 import { useLearnStore } from '@/stores/learnStore'
 import { STAGE_LABEL, type Course, type Lesson } from '@/lib/content'
 import { cn } from '@/lib/utils'
+import { LessonSubmitPanel } from './LessonSubmitPanel'
 import { LessonMeta } from './shared'
+import { TeacherVisibilityControl } from './TeacherVisibilityControl'
 
 interface LessonOverviewPanelProps {
   course: Course
@@ -24,11 +26,14 @@ interface LessonOverviewPanelProps {
   /** 退回课程总览 */
   onBack: () => void
   onSelectLesson: (lessonId: string) => void
+  /** 老师：摆出开放时间控制条。改开放时间的接口只认老师，管理员不算 */
+  teacher?: boolean
 }
 
 /**
  * 课的详情——学习板块的第三层，也是最里面一层（S17b 从 nes modeling 搬来，去掉了「复习这节」
  * 「找 AI 聊聊」「开始这次作业」三个开对话的按钮：modeling 的 AI 不并进学栖）。
+ * S17c 接上交文件的作业和老师的开放时间控制条。
  *
  * 排布顺序不是随手定的，是按**学生复习时的实际动线**来的：
  * 先看这节讲了什么（outline）与它解决的困惑（hook），再看作业还欠不欠，
@@ -41,6 +46,7 @@ export function LessonOverviewPanel({
   lesson,
   onBack,
   onSelectLesson,
+  teacher = false,
 }: LessonOverviewPanelProps) {
   const progress = useLearnStore((s) => s.progress[lesson.id])
   const markState = useLearnStore((s) => s.markState)
@@ -106,6 +112,9 @@ export function LessonOverviewPanel({
         </div>
       </header>
 
+      {/* 老师才看得到：这一节学生什么时候能打开，以及改它 */}
+      {teacher && <TeacherVisibilityControl course={course} lesson={lesson} />}
+
       {overview.prerequisites.length > 0 && (
         <Section title="先修">
           <div className="flex flex-wrap gap-1.5">
@@ -159,11 +168,9 @@ export function LessonOverviewPanel({
               </ul>
             </div>
           )}
-          {/* 交文件的入口随组队、老师页签一起到（S17c）；在那之前先在旧站交，两边是同一个服务器上的同一份记录。
+          {/* **交法由课程内容说了算。** 交文件的作业直接在这里交，和旧站是同一个服务器上的同一份记录。
               五阶段工作台那一类不并进学栖，这里只显示题目 */}
-          {assignment.submit === 'files' && (
-            <p className="text-sm text-muted-foreground">这次作业先在 modeling.nestudy.cn 上交，两边是同一份记录。</p>
-          )}
+          {assignment.submit === 'files' && <LessonSubmitPanel lesson={lesson} />}
         </section>
       )}
 

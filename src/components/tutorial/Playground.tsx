@@ -6,7 +6,8 @@ import { basicSetup, EditorView } from 'codemirror'
 import { latex } from 'codemirror-lang-latex'
 import { Button } from '@/components/ui/button'
 import { Mono } from '@/components/ui/mono'
-import { api, ApiError } from '@/lib/api'
+import { ApiError } from '@/lib/api'
+import { modelingApi } from '@/lib/api/modeling'
 import type { PlaygroundResult } from '@/lib/api/types'
 import { buildSource, FRAGMENT_LINE_OFFSET, isFullDocument, splitBib } from '@/lib/tutorial/harness'
 import { renderPdf } from '@/lib/tutorial/render'
@@ -112,7 +113,7 @@ export function Playground({
     setError(null)
     try {
       const source = buildSource(code)
-      const res = await api.compilePlayground({ main: source.main, bib: source.bib })
+      const res = await modelingApi.compilePlayground({ main: source.main, bib: source.bib })
       setResult(res)
       let pages: string[] = []
       if (res.pdf) {

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api } from '@/lib/api'
+import { modelingApi } from '@/lib/api/modeling'
 import type { VisibilityOverrides } from '@/lib/content/schedule'
 
 /**
@@ -11,6 +11,8 @@ import type { VisibilityOverrides } from '@/lib/content/schedule'
  *
  * 按账号记拉过没有：先看公开指南、再登录进课程的人，登录前那次拉不到（401），
  * 登录后要再拉一次。拉不到就按课程表算——后果应该是「看到的比预期多」，不是「一节课都打不开」。
+ *
+ * 老师改开放时间（S17c）之后**就地改 `overrides`**：`load` 对同一个账号只拉一次，重拉是拉不到新值的
  */
 interface ScheduleState {
   overrides: VisibilityOverrides
@@ -19,6 +21,10 @@ interface ScheduleState {
   /** 给哪个账号拉过。换了账号、或者上次没拉到，就再拉 */
   loadedFor: string | null
   load: (userId: string) => Promise<void>
+  /** 老师用：写一个开放时刻，null 是「立刻开放」 */
+  setVisibility: (lessonId: string, visibleAt: number | null) => Promise<void>
+  /** 老师用：回到按课程表算 */
+  clearVisibility: (lessonId: string) => Promise<void>
 }
 
 export const useScheduleStore = create<ScheduleState>((set, get) => ({
@@ -29,13 +35,28 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
   load: async (userId) => {
     if (get().loadedFor === userId) return
     try {
-      const data = await api.lessonVisibility()
+      const data = await modelingApi.lessonVisibility()
       const overrides: VisibilityOverrides = {}
       for (const row of data.overrides) overrides[row.lessonId] = row.visibleAt
       set({ overrides, skewMs: data.now - Date.now(), loadedFor: userId })
     } catch {
       // 不记 loadedFor：下次打开再试
     }
+  },
+
+  setVisibility: async (lessonId, visibleAt) => {
+    await modelingApi.setLessonVisibility(lessonId, visibleAt)
+    set((s) => ({ overrides: { ...s.overrides, [lessonId]: visibleAt } }))
+  },
+
+  clearVisibility: async (lessonId) => {
+    await modelingApi.clearLessonVisibility(lessonId)
+    set((s) => {
+      // 删键，不是设成 null：null 是「立刻可见」，没有这个键才是「按课程表算」
+      const next = { ...s.overrides }
+      delete next[lessonId]
+      return { overrides: next }
+    })
   },
 }))
 

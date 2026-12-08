@@ -240,8 +240,8 @@ export interface AdminUser {
  * 那些一个字都没离开过学生的浏览器。这里能看到的只有身份与用量，
  * 也就是设置页那段边界说明里「服务器存的是你的邮箱、用了多少额度」那半句。
  *
- * 字段是 relay 现成 `GET /v1/roster` 的子集，只取学栖用得上的几项：
- * 那个接口还带 `submission`（modeling 的作业提交），学栖没有这个概念，不取。
+ * 字段是 relay 现成 `GET /v1/roster` 的子集，只取学栖用得上的几项。
+ * S17c 起多取一项 `submissions`：modeling 空间「老师」页签的作业表用它；设置里的名单不读
  */
 export interface BoardUser {
   id: string
@@ -271,6 +271,8 @@ export interface BoardUser {
   suspended?: boolean
   /** 校外账号由管理员开通了免费通道 */
   aiGranted?: boolean
+  /** 交过哪几节 modeling 的作业，只有元信息。空数组 = 一节都没交 */
+  submissions?: SubmissionBrief[]
 }
 
 export interface BoardView {
@@ -441,4 +443,139 @@ export interface PlaygroundResult {
   /** base64 的 PDF */
   pdf: string | null
   workerMs: number | null
+}
+
+// ---- modeling 空间：作业、组队、报名申请（S17c，接口与 nes modeling 同一套）----
+
+/**
+ * 交过的一份作业，只有元信息，没有正文。正文按需单取：一个交了五节的人，
+ * 五份正文加起来能有一百万字符，而列表一个字都不显示
+ */
+export interface SubmissionBrief {
+  lessonId: string
+  title: string
+  submittedAt: number
+  updatedAt: number
+  /** 挂了几个附件 */
+  files: number
+}
+
+/** 一个附件的元信息，没有内容：一个 20MB 的 pdf 不该跟着列表走 */
+export interface AttachmentBrief {
+  id: string
+  fileName: string
+  /** 归一化后的扩展名，白名单见服务端 files.ts */
+  ext: string
+  bytes: number
+  createdAt: number
+  /** 站内看得了（md 和常见图片）。其余点开是一屏乱码，连按钮都不给 */
+  previewable: boolean
+  /** 用 `<img>` 还是 Markdown 显示，别在前端按扩展名再猜一遍 */
+  image: boolean
+}
+
+export interface SubmissionView {
+  lessonId: string
+  title: string
+  topicText: string
+  body: string
+  submittedAt: number
+  updatedAt: number
+  files: AttachmentBrief[]
+}
+
+export interface TeamMemberView {
+  userId: string
+  email: string
+  name: string | null
+  className: string | null
+}
+
+/** 一支队伍（老师管的那一面）。学生只拿得到自己所在的队，老师拿到全部 */
+export interface TeamView {
+  id: string
+  name: string
+  createdAt: number
+  /** 队长。全是老师的队、或者学生都走了，就是 null */
+  captainId: string | null
+  members: TeamMemberView[]
+}
+
+export type CardRole = 'model' | 'code' | 'paper' | 'literature'
+export type CardContest = 'himcm' | 'immc'
+
+/** 找队友的名片 */
+export interface TeammateCard {
+  roles: CardRole[]
+  contests: CardContest[]
+  pitch: string
+  contact: string | null
+  looking: boolean
+  updatedAt: number
+}
+
+export interface TeammateStudent extends TeammateCard {
+  userId: string
+  name: string | null
+  className: string | null
+}
+
+export interface TeammateMember {
+  userId: string
+  name: string | null
+  className: string | null
+  role: 'student' | 'teacher'
+  isCaptain: boolean
+  roles: CardRole[]
+}
+
+export interface TeammateTeam {
+  id: string
+  name: string
+  captainId: string | null
+  recruiting: boolean
+  recruitNote: string | null
+  studentCount: number
+  members: TeammateMember[]
+}
+
+/** 一条待处理的入队申请或邀请。站在「我」的角度：学生看到的是队，队长看到的是人 */
+export interface TeamRequestView {
+  id: string
+  kind: 'apply' | 'invite'
+  createdAt: number
+  teamId?: string
+  teamName?: string
+  userId?: string
+  name?: string | null
+  className?: string | null
+}
+
+/** 组队页（学生那一面）要的全部 */
+export interface TeammatesView {
+  me: {
+    userId: string
+    role: 'student' | 'teacher'
+    card: TeammateCard | null
+    team: TeammateTeam | null
+    isCaptain: boolean
+    /** 等我拍板的：没队时是收到的邀请，当队长时是收到的申请 */
+    incoming: TeamRequestView[]
+    /** 我发出去还没结果的 */
+    outgoing: TeamRequestView[]
+  }
+  students: TeammateStudent[]
+  teams: TeammateTeam[]
+  limits: { maxStudents: number; maxRoles: number }
+}
+
+/** 「在校申请加入」那种空间里，等老师批的一条 */
+export interface SpaceRequestView {
+  id: string
+  userId: string
+  email: string
+  name: string | null
+  grade: string | null
+  className: string | null
+  createdAt: number
 }

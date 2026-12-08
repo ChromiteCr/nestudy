@@ -7,7 +7,6 @@ import type {
   MeView,
   NameReview,
   NameVerdict,
-  PlaygroundResult,
   ProfileInput,
   PublishResult,
   QuotaView,
@@ -20,7 +19,6 @@ import type {
   SpacePolicy,
   SpaceStatus,
   SpaceView,
-  VisibilityOverride,
   WebFetchResponse,
   WebSearchResponse,
 } from './types'
@@ -36,12 +34,13 @@ export * from './types'
  *
  * 经过这里的分两类（S17a 起）：
  * - **账号**：邮箱、真实姓名、在校与否、年级班级、用量、发布到商店的 skill
- * - **合作要用的**（S17b 起陆续接上）：modeling 空间的作业提交、组队、论文
+ * - **合作要用的**（S17b 起陆续接上）：modeling 空间的作业提交、组队、论文。这些调用在
+ *   `./modeling.ts` 和 `./files.ts`，只被懒加载的 modeling 空间引用，不进首屏的包
  *
  * 个人记录——档案、事项、反思、画板、资产、对话——一律不经过这里，
  * 它们从来没有离开过这台浏览器。
  */
-const BASE = import.meta.env.VITE_API_BASE ?? '/api'
+export const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
 /**
  * 会话令牌放 localStorage 而不是 IndexedDB：开屏那一刻要**同步**读到它，
@@ -130,7 +129,35 @@ export class NetworkError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<T> {
+/**
+ * 把一个失败的响应变成 `ApiError`。`request()` 和上传下载（`./files.ts`）共用这一段：
+ * 同一个后端错误在两条路上必须说成同一句话。
+ *
+ * **响应不一定是 JSON**：请求体超过 Caddy 的上限时回的是它自己的 413 页面，relay 没起来时是 502，
+ * 那时候没有我们的错误信封。原来这里直接 `JSON.parse`，抛出来的是一个 SyntaxError，界面上只剩「出错了」
+ */
+export function toApiError(status: number, text: string): ApiError {
+  let payload: unknown = null
+  try {
+    payload = text ? JSON.parse(text) : null
+  } catch {
+    /* 不是我们的服务回的 */
+  }
+  const envelope = (payload as { error?: { code?: string; message?: string; detail?: unknown } } | null)?.error
+  const fallback =
+    status === 413
+      ? '太大了，服务器没收。'
+      : status === 502 || status === 503 || status === 504
+        ? '服务器没响应，等一会儿再试。'
+        : '出了点问题。'
+  const error = new ApiError(status, envelope?.code ?? 'server_error', envelope?.message ?? fallback, envelope?.detail)
+  // `/v1/me` 对暂停的账号回 200，所以重新问它不会又撞回这里，不会绕圈
+  if (error.code === 'account_suspended') onSuspended?.()
+  return error
+}
+
+/** 只给 `lib/api` 里的兄弟模块用（`./modeling.ts`）。别处一律走 `api` */
+export async function request<T>(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init.auth !== false) {
@@ -148,22 +175,12 @@ async function request<T>(path: string, init: RequestInit & { auth?: boolean } =
   if (response.status === 204) return undefined as T
 
   const text = await response.text()
-  const payload: unknown = text ? JSON.parse(text) : null
-
-  if (!response.ok) {
-    const envelope = (payload as { error?: { code?: string; message?: string; detail?: unknown } })
-      ?.error
-    const error = new ApiError(
-      response.status,
-      envelope?.code ?? 'server_error',
-      envelope?.message ?? '出了点问题。',
-      envelope?.detail,
-    )
-    // `/v1/me` 对暂停的账号回 200，所以重新问它不会又撞回这里，不会绕圈
-    if (error.code === 'account_suspended') onSuspended?.()
-    throw error
+  if (!response.ok) throw toApiError(response.status, text)
+  try {
+    return (text ? JSON.parse(text) : null) as T
+  } catch {
+    throw new ApiError(response.status, 'server_error', '服务器回了一份读不懂的东西。')
   }
-  return payload as T
 }
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -345,22 +362,6 @@ export const api = {
   /** 退出，或者撤回还没批的申请 */
   leaveSpace: (id: string) =>
     request<{ space: SpaceView }>(`/v1/spaces/${encodeURIComponent(id)}/leave`, { method: 'POST' }),
-
-  // ---- modeling 空间的课程与教程（S17b）----
-
-  /**
-   * 课程开放时间：老师改过的那些，加服务器的当前时刻。开放时间靠本机时钟判的话，
-   * 系统时间设错的人会看到下一周的内容；前端拿 `now` 算一个偏移量，之后一律用「本机时间 + 偏移」
-   */
-  lessonVisibility: () =>
-    request<{ now: number; overrides: VisibilityOverride[] }>('/v1/lessons/visibility'),
-
-  /** 教程练习框：编一小段 LaTeX，要登录 */
-  compilePlayground: (job: { main: string; bib: string | null; engine?: 'xelatex' | 'pdflatex' }) =>
-    request<PlaygroundResult>('/v1/playground/compile', {
-      method: 'POST',
-      body: JSON.stringify({ engine: job.engine ?? 'xelatex', main: job.main, bib: job.bib }),
-    }),
 
   // ---- 审核队列（teacher）----
 

@@ -29,8 +29,11 @@ import { isStaff, useAccountStore } from '@/stores/accountStore'
 import { useLearnStore } from '@/stores/learnStore'
 import { serverNow, useScheduleStore } from '@/stores/scheduleStore'
 import { useSpaceStore } from '@/stores/spaceStore'
+import { cn } from '@/lib/utils'
 import { ImportOldProgress } from './ImportOldProgress'
 import { LeaveSpace, SpaceAccess } from './SpaceAccess'
+import { TeacherTab } from './TeacherTab'
+import { TeamsTab } from './TeamsTab'
 
 type Navigate = (route: Route, options?: { replace?: boolean }) => void
 
@@ -42,8 +45,9 @@ type Navigate = (route: Route, options?: { replace?: boolean }) => void
  * - 课程只给空间成员看（老师、管理员不受限：他们要备课）。没登录、没加入的，课程那一页就地换成门口
  * - 还没到开放时间的课只给标题（老师和管理员例外），开放时间用服务器的钟判
  *
- * 这一整块（连同课程内容的 JSON、KaTeX）是懒加载的：不进 modeling 的人一个字节都不下载。
- * 组队与老师页签在 S17c，那之前那两个地址先落在首页
+ * - 组队（S17c）和课程一样只给空间成员；老师页签只给老师和管理员
+ *
+ * 这一整块（连同课程内容的 JSON、KaTeX、组队和老师页签）是懒加载的：不进 modeling 的人一个字节都不下载。
  */
 export function ModelingView({ page, navigate }: { page: ModelingPage; navigate: Navigate }) {
   const me = useAccountStore((s) => s.me)
@@ -62,6 +66,8 @@ export function ModelingView({ page, navigate }: { page: ModelingPage; navigate:
   // 刚点完报名时空间列表先变、`me` 晚一拍才重拉回来：以空间列表为准
   const member = space ? space.member : !!me?.spaces?.includes(MODELING_SPACE)
   const canSeeCourses = staff || (member && space?.status !== 'closed')
+  // 改开放时间、作业表、队伍的接口只认老师；管理员不是老师就只能批报名申请
+  const teacher = me?.role === 'teacher'
 
   useEffect(() => {
     void loadProgress()
@@ -165,21 +171,70 @@ export function ModelingView({ page, navigate }: { page: ModelingPage; navigate:
             lesson={lesson}
             onBack={toCourse}
             onSelectLesson={(id) => go({ kind: 'lesson', id })}
+            teacher={teacher}
           />
         )
     }
   } else {
-    body = (
-      <Home
+    const tabs: { kind: TabKind; label: string }[] = [{ kind: 'home', label: '学习' }]
+    if (me && canSeeCourses) tabs.push({ kind: 'teams', label: '组队' })
+    if (staff) tabs.push({ kind: 'teacher', label: '老师' })
+    const tab: TabKind = page.kind
+    const header = (
+      <SpaceHeader
         me={me}
         space={space}
         member={member}
-        canSeeCourses={canSeeCourses}
-        access={access}
-        progress={progress}
-        go={go}
-      />
+        width={tab === 'teacher' ? 'max-w-5xl' : tab === 'teams' ? 'max-w-3xl' : 'max-w-2xl'}
+        tabs={tabs.length > 1 ? tabs : null}
+        tab={tab}
+        onTab={(kind) => go({ kind })}
+      >
+        {tab === 'home' && (
+          <>
+            <p className="text-muted-foreground">数学建模训练营的课程、指南和教程。</p>
+            {access}
+            {/* 看不到课程的人也给：设置里的「导入」让拿着旧站备份的人来这里，进度先带进来，加入之后就看得到 */}
+            {me && !canSeeCourses && (
+              <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                在旧版 modeling 学过？进度可以先带过来，加入之后就看得到。
+                <ImportOldProgress />
+              </div>
+            )}
+          </>
+        )}
+      </SpaceHeader>
     )
+    if (tab === 'teams') {
+      body = (
+        <>
+          {header}
+          {accountLoading ? null : me && canSeeCourses ? (
+            <TeamsTab onOpenTeacher={staff ? () => go({ kind: 'teacher' }) : null} />
+          ) : (
+            <Gate title="组队只给 modeling 空间里的人" access={access} />
+          )}
+        </>
+      )
+    } else if (tab === 'teacher') {
+      body = (
+        <>
+          {header}
+          {accountLoading ? null : me && staff ? (
+            <TeacherTab me={me} policy={space?.policy} />
+          ) : (
+            <Gate title="这一页只给老师" access={me ? null : access} />
+          )}
+        </>
+      )
+    } else {
+      body = (
+        <>
+          {header}
+          <Home canSeeCourses={canSeeCourses} progress={progress} go={go} />
+        </>
+      )
+    }
   }
 
   // key 跟着页面走：换一节课就是新的一页，滚动回到顶上
@@ -190,37 +245,73 @@ export function ModelingView({ page, navigate }: { page: ModelingPage; navigate:
   )
 }
 
-function Home({
+type TabKind = 'home' | 'teams' | 'teacher'
+
+/** 首页、组队、老师三页共用的头：空间名、加入状态、退出，以及三个页签 */
+function SpaceHeader({
   me,
   space,
   member,
-  canSeeCourses,
-  access,
-  progress,
-  go,
+  width,
+  tabs,
+  tab,
+  onTab,
+  children,
 }: {
   me: MeView | null
   space: SpaceView | undefined
   member: boolean
+  width: string
+  tabs: { kind: TabKind; label: string }[] | null
+  tab: TabKind
+  onTab: (kind: TabKind) => void
+  children?: React.ReactNode
+}) {
+  return (
+    <header className={cn('mx-auto flex flex-col gap-3 px-5 pt-6', width)}>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-semibold">modeling</h1>
+        {me && member && <Badge variant="outline">已加入</Badge>}
+        <div className="flex-1" />
+        {me && member && space && <LeaveSpace space={space} />}
+      </div>
+      {children}
+      {tabs && (
+        <nav className="flex gap-1 border-b">
+          {tabs.map((t) => (
+            <button
+              key={t.kind}
+              type="button"
+              aria-current={t.kind === tab ? 'page' : undefined}
+              onClick={() => onTab(t.kind)}
+              className={cn(
+                '-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors',
+                t.kind === tab
+                  ? 'border-foreground font-medium text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      )}
+    </header>
+  )
+}
+
+function Home({
+  canSeeCourses,
+  progress,
+  go,
+}: {
   canSeeCourses: boolean
-  access: React.ReactNode
   progress: ReturnType<typeof useLearnStore.getState>['progress']
   go: (page: ModelingPage) => void
 }) {
   const issues = listContentIssues()
   return (
     <>
-      <header className="mx-auto flex max-w-2xl flex-col gap-3 px-5 pt-6">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold">modeling</h1>
-          {me && member && <Badge variant="outline">已加入</Badge>}
-          <div className="flex-1" />
-          {me && member && space && <LeaveSpace space={space} />}
-        </div>
-        <p className="text-muted-foreground">数学建模训练营的课程、指南和教程。</p>
-        {access}
-      </header>
-
       {canSeeCourses && (
         <CourseIndex
           courses={listCourses()}
@@ -247,6 +338,16 @@ function Home({
         </div>
       )}
     </>
+  )
+}
+
+/** 组队、老师两页的门口：没登录就地登录，没加入就地报名 */
+function Gate({ title, access }: { title: string; access: React.ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-6">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {access}
+    </div>
   )
 }
 
